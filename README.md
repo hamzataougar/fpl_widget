@@ -20,11 +20,25 @@ et propose **un seul transfert par journée**, en tenant compte des journées su
   Seul le transfert de la journée en cours est validé à la deadline.
 - **Matchs** : résultats de la dernière journée et calendrier de la suivante.
 - **Classement** de Premier League avec la forme sur les 5 derniers matchs.
-- **Différentiels** : joueurs sélectionnés par moins de 5 % des managers, mais avec de
-  forts xPts.
-- **Mise à jour automatique** toutes les 2 h : blessures, prix, résultats, classement.
+- **Différentiels** : joueurs sélectionnés par moins de 5 % des managers (seuil réglable),
+  mais avec de forts xPts.
+- **Fiche joueur** au clic : xPts des prochaines journées, détail du calcul, points réels
+  des dernières journées, news de blessure, alerte de prix.
+- **Suivi** : points réellement marqués par l'équipe virtuelle à chaque journée
+  (remplacements automatiques et capitaine compris), comparés aux xPts prévus et à la
+  moyenne FPL.
+- **Notifications** : alerte avant la deadline avec le transfert conseillé et le
+  capitaine, et alerte quand un joueur de l'équipe va probablement baisser de prix.
+- **Réglages** (⚙) : journées anticipées, seuil des différentiels, fréquence de mise à
+  jour, notifications.
+- **Robuste** : une erreur de mise à jour s'affiche dans une bannière avec l'âge des
+  données ; le contenu défile sur les petits écrans ; l'équipe est recréée
+  automatiquement à chaque nouvelle saison.
+- **Mise à jour automatique** toutes les 2 h par défaut : blessures, prix, résultats,
+  classement.
 
 <p align="center">
+  <img src="docs/screenshots/fiche.png" width="250" alt="Fiche joueur">
   <img src="docs/screenshots/liste.png" width="250" alt="Vue liste">
   <img src="docs/screenshots/differentiels.png" width="250" alt="Différentiels">
 </p>
@@ -54,8 +68,9 @@ applications et, sauf avec `--no-autostart`, le lancement à l'ouverture de sess
 |---|---|
 | Afficher le widget | Cliquer sur l'icône : il passe au premier plan, puis retourne au niveau du bureau quand la souris le quitte |
 | Déplacer | Glisser-déposer (la position est mémorisée) |
-| Détail d'un joueur | Survoler le joueur : xPts des prochaines journées, détail du calcul, news de blessure |
+| Fiche d'un joueur | Cliquer sur le joueur (le survol affiche un résumé) |
 | Mise à jour immédiate | Bouton ⟳ en haut à droite |
+| Réglages | Bouton ⚙ en haut à droite |
 | Nouvelle équipe | `python3 update.py --reset` |
 | Équipe dans le terminal | `python3 update.py` |
 | Logs du timer | `journalctl --user -u fpl-widget-update` |
@@ -82,13 +97,30 @@ par match) et le fait de jouer à domicile ou à l'extérieur. Le résultat comb
 modèle et 20 % de forme récente, puis il est multiplié par la probabilité de jouer
 (statut de blessure).
 
+Le taux de titularisation mélange la saison complète (40 %) et les 5 dernières journées
+(60 %), pour ne pas sous-estimer un joueur devenu titulaire récemment.
+
+## Réglages
+
+Bouton ⚙ ou fichier `~/.config/fpl-widget/config.json` :
+
+| Réglage | Défaut | Effet |
+|---|---|---|
+| `horizon` | 5 | Journées anticipées (3 à 8) pour l'équipe et les transferts |
+| `diff_max_ownership` | 5.0 | Seuil des différentiels, en % de managers |
+| `update_hours` | 2 | Fréquence de mise à jour (1, 2, 3, 4, 6, 8 ou 12 h) |
+| `notifications` | true | Alerte avant la deadline |
+| `notify_hours` | 2 | Combien d'heures avant la deadline |
+| `price_alerts` | true | Alerte de baisse de prix probable cette nuit |
+
 ## Limites
 
 - **API non officielle** : l'API FPL n'est pas documentée et peut changer sans préavis.
   À réserver à un usage personnel et non commercial.
 - **Pas de compositions officielles** : l'API ne les fournit pas. La probabilité de jouer
-  vient du statut de blessure et du temps de jeu de la saison, donc un joueur devenu
-  titulaire récemment est sous-estimé.
+  vient du statut de blessure et du temps de jeu (saison et 5 dernières journées).
+- **Prix** : les alertes s'appuient sur les projections de variation fournies par l'API ;
+  elles restent des probabilités.
 - **Wayland** : le widget fonctionne, mais sa position et son placement au niveau du
   bureau ne sont garantis que sous X11.
 - Les xPts sont une estimation statistique, pas une prédiction.
@@ -101,10 +133,22 @@ update.py       mise à jour (lancée par le timer ou le bouton ⟳)
 widget.py       interface GTK3
 install.sh      installation pour l'utilisateur courant
 uninstall.sh    désinstallation (--purge supprime aussi les données)
+tests/          tests du moteur, sans réseau
 ```
 
-Données locales : `~/.local/share/fpl-widget/` (équipe, réglages) et
-`~/.cache/fpl-widget/` (photos, logos).
+Données locales : `~/.local/share/fpl-widget/` (équipe, suivi, position),
+`~/.config/fpl-widget/` (réglages) et `~/.cache/fpl-widget/` (photos, logos, journées
+passées). Au changement de saison, l'ancienne équipe est archivée dans
+`state-<saison>.json`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Ils couvrent le changement de saison, les points réels avec remplacements automatiques,
+les erreurs, les réglages, les notifications et les alertes de prix.
 
 ## Désinstallation
 

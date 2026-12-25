@@ -16,6 +16,8 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fpl_core  # noqa: E402
 DATA_DIR = os.path.expanduser("~/.local/share/fpl-widget")
 STATE_FILE = os.path.join(DATA_DIR, "state.json")
 POS_FILE = os.path.join(DATA_DIR, "position.json")
@@ -168,6 +170,72 @@ tooltip label { font-size: 11px; }
 .intro { color: #8186B3; font-size: 10px; }
 .legend.zone-ucl { color: #00E5A0; }
 .legend.zone-rel { color: #FF8BA0; }
+
+/* défilement */
+scrollbar { background: transparent; border: none; }
+scrollbar trough { background: transparent; }
+scrollbar slider { background: rgba(255, 255, 255, 0.16); border-radius: 4px; border: none;
+  min-width: 4px; min-height: 30px; }
+
+/* bannière d'erreur */
+.banner { background: rgba(255, 92, 122, 0.14); border: 1px solid rgba(255, 92, 122, 0.35);
+  border-radius: 10px; padding: 5px 8px; }
+.banner label { color: #FF8BA0; font-size: 10px; font-weight: 600; }
+.banner.warn { background: rgba(255, 181, 71, 0.12); border-color: rgba(255, 181, 71, 0.35); }
+.banner.warn label { color: #FFC56B; }
+.banner button { background: none; border: none; box-shadow: none; min-height: 0; padding: 0 4px; }
+.banner button label { font-family: "Barlow Condensed"; font-weight: 800; letter-spacing: 1px; }
+
+/* prix */
+.tok-alert { font-family: "Barlow Condensed"; font-size: 10px; font-weight: 800;
+  background: #0B0D1E; border-radius: 6px; padding: 0 3px; }
+.price-down { color: #FF5C7A; }
+.price-up { color: #00E5A0; }
+
+/* fiche joueur */
+.btn-ghost { background: rgba(255, 255, 255, 0.06); border: none; border-radius: 9px;
+  box-shadow: none; padding: 3px 12px; min-height: 0; }
+.btn-ghost label { color: #B4B9DE; font-family: "Barlow Condensed"; font-size: 12px;
+  font-weight: 700; letter-spacing: 1px; }
+.btn-ghost:hover label { color: #FFFFFF; }
+.btn-primary { background: #00E5A0; border: none; border-radius: 9px; box-shadow: none;
+  padding: 3px 14px; min-height: 0; }
+.btn-primary label { color: #0B0D1E; font-family: "Barlow Condensed"; font-size: 12px;
+  font-weight: 800; letter-spacing: 1px; }
+.p-name { font-family: "Barlow Condensed"; font-size: 24px; font-weight: 800; }
+.p-sub { color: #8186B3; font-size: 11px; font-weight: 500; }
+.tile { background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 6px 2px; }
+.tile-v { font-family: "Barlow Condensed"; font-size: 19px; font-weight: 800; }
+.tile-l { color: #5F6491; font-size: 8px; font-weight: 700; letter-spacing: 1.5px; }
+.note { background: rgba(255, 181, 71, 0.12); border-radius: 8px; padding: 6px 8px; }
+.note label { color: #FFC56B; font-size: 10px; font-weight: 500; }
+.note.bad { background: rgba(255, 92, 122, 0.12); }
+.note.bad label { color: #FF8BA0; }
+.note.good { background: rgba(0, 229, 160, 0.10); }
+.note.good label { color: #4DF5C0; }
+.bar-k { color: #B4B9DE; font-size: 10px; font-weight: 500; min-width: 78px; }
+.bar-v { font-family: "Barlow Condensed"; font-size: 12px; font-weight: 700; min-width: 32px; }
+
+/* suivi */
+.delta-pos { color: #00E5A0; }
+.delta-neg { color: #FF8BA0; }
+.prov { font-family: "Barlow Condensed"; color: #FFC56B; font-size: 9px; font-weight: 700; }
+
+/* réglages */
+.set-k { font-size: 11px; color: #E8EAF6; font-weight: 600; }
+.set-h { font-size: 9px; color: #6B7099; }
+.settings spinbutton, .settings combobox button {
+  background: rgba(255, 255, 255, 0.06); color: #E8EAF6; border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px; box-shadow: none; min-height: 0; }
+.settings spinbutton entry { color: #E8EAF6; background: transparent; border: none; min-height: 0; }
+.settings spinbutton button { background: none; border: none; color: #B4B9DE; box-shadow: none; }
+.settings combobox button label { color: #E8EAF6; }
+.settings switch { background: rgba(255, 255, 255, 0.14); border: none; border-radius: 12px; }
+.settings switch:checked { background: #00E5A0; }
+.settings switch slider { background: #E8EAF6; border: none; border-radius: 12px;
+  min-width: 18px; min-height: 18px; box-shadow: none; }
+menu, .menu { background: #141833; color: #E8EAF6; }
+menuitem:hover { background: rgba(0, 229, 160, 0.18); }
 """
 CSS = CSS.encode("utf-8")
 
@@ -212,6 +280,12 @@ def fx_chip(gw_fixtures):
     return chip
 
 
+def price_text(alert):
+    when = {0: "cette nuit", 1: "demain soir"}.get(alert["offset"], "d'ici 3 nuits")
+    return "%s de prix probable %s (0,1 M)" % (
+        "Baisse" if alert["dir"] == "down" else "Hausse", when)
+
+
 def player_tooltip(p):
     tip = ["%s · %s · %.1f M" % (p["name"], p["team"].upper(), p["price"]),
            "xPts : %.1f   (suivantes : %s)" % (
@@ -220,6 +294,9 @@ def player_tooltip(p):
         tip.append(", ".join("%s %+.1f" % (k, v) for k, v in p["breakdown"].items()))
     if p.get("news"):
         tip.append("⚠ " + p["news"])
+    if p.get("price_alert"):
+        tip.append(price_text(p["price_alert"]))
+    tip.append("Clic : fiche détaillée")
     return "\n".join(tip)
 
 
@@ -345,6 +422,175 @@ class FormDots(Gtk.DrawingArea):
         return False
 
 
+def clickable(widget, callback):
+    """Rend un bloc cliquable (curseur main), sans déclencher le déplacement du widget."""
+    ev = Gtk.EventBox()
+    ev.add(widget)
+
+    def on_press(_w, e):
+        if e.button == 1:
+            callback()
+            return True
+        return False
+
+    def on_realize(w):
+        w.get_window().set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "pointer"))
+
+    ev.connect("button-press-event", on_press)
+    ev.connect("realize", on_realize)
+    return ev
+
+
+def ago(seconds):
+    m = int(seconds // 60)
+    if m < 60:
+        return "%d min" % m
+    h = m // 60
+    return "%d h" % h if h < 48 else "%d j" % (h // 24)
+
+
+def set_font(cr, size, bold=True):
+    import cairo
+    cr.select_font_face("Barlow Condensed", cairo.FONT_SLANT_NORMAL,
+                        cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    cr.set_font_size(size)
+
+
+def text_center(cr, txt, x, y):
+    ext = cr.text_extents(txt)
+    cr.move_to(x - ext.width / 2 - ext.x_bearing, y)
+    cr.show_text(txt)
+
+
+def rounded(cr, x, y, w, h, r):
+    r = min(r, w / 2, h / 2)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class HBar(Gtk.DrawingArea):
+    """Barre horizontale (valeur / max), verte si positive, corail si négative."""
+
+    def __init__(self, value, vmax):
+        super().__init__()
+        self.value, self.vmax = value, max(vmax, 0.01)
+        self.set_size_request(-1, 8)
+        self.set_hexpand(True)
+        self.set_valign(Gtk.Align.CENTER)
+        self.connect("draw", self.on_draw)
+
+    def on_draw(self, w, cr):
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        rounded(cr, 0, 0, W, H, H / 2)
+        cr.set_source_rgba(1, 1, 1, 0.06)
+        cr.fill()
+        frac = clamp_f(abs(self.value) / self.vmax)
+        if frac > 0:
+            rounded(cr, 0, 0, max(W * frac, H), H, H / 2)
+            cr.set_source_rgb(*(STATUS_RGB["a"] if self.value >= 0 else STATUS_RGB["x"]))
+            cr.fill()
+        return False
+
+
+def clamp_f(x):
+    return max(0.0, min(1.0, x))
+
+
+class HistoryChart(Gtk.DrawingArea):
+    """Points FPL des dernières journées (barres) ; trait si le joueur n'a pas joué."""
+
+    def __init__(self, history):
+        super().__init__()
+        self.history = history
+        self.set_size_request(-1, 96)
+        self.connect("draw", self.on_draw)
+
+    def on_draw(self, w, cr):
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        n = max(len(self.history), 1)
+        top, bottom = 16, 30
+        vmax = max([10] + [h["pts"] for h in self.history])
+        slot = W / n
+        bw = min(34, slot * 0.6)
+        for i, h in enumerate(self.history):
+            cx = slot * i + slot / 2
+            base = H - bottom
+            if h["min"] == 0:
+                cr.set_source_rgba(1, 1, 1, 0.18)
+                cr.rectangle(cx - bw / 2, base - 2, bw, 2)
+                cr.fill()
+                label = "–"
+            else:
+                bh = max(3, (H - top - bottom) * max(h["pts"], 0) / vmax)
+                rounded(cr, cx - bw / 2, base - bh, bw, bh, 4)
+                if h["pts"] >= 6:
+                    cr.set_source_rgb(*STATUS_RGB["a"])
+                elif h["pts"] >= 3:
+                    cr.set_source_rgb(0.62, 0.64, 0.85)
+                else:
+                    cr.set_source_rgba(0.62, 0.64, 0.85, 0.45)
+                cr.fill()
+                label = str(h["pts"])
+                base -= bh
+            cr.set_source_rgb(0.91, 0.92, 0.96)
+            set_font(cr, 12)
+            text_center(cr, label, cx, base - 4)
+            cr.set_source_rgba(0.5, 0.52, 0.7, 1)
+            set_font(cr, 10)
+            text_center(cr, "GW%d" % h["gw"], cx, H - 15)
+            set_font(cr, 9, bold=False)
+            text_center(cr, "%d'" % h["min"], cx, H - 3)
+        return False
+
+
+class PerfChart(Gtk.DrawingArea):
+    """Suivi : points réels (barres) contre xPts prévus (trait) et moyenne FPL (point)."""
+
+    def __init__(self, perf):
+        super().__init__()
+        self.perf = perf[-12:]
+        self.set_size_request(-1, 130)
+        self.connect("draw", self.on_draw)
+
+    def on_draw(self, w, cr):
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        top, bottom = 16, 18
+        vals = [p["actual"] for p in self.perf] + [p["predicted"] for p in self.perf] + \
+            [p.get("average") or 0 for p in self.perf]
+        vmax = max([40] + vals) * 1.1
+        n = max(len(self.perf), 1)
+        slot = W / n
+        bw = min(30, slot * 0.55)
+        y = lambda v: H - bottom - (H - top - bottom) * v / vmax
+        for i, p in enumerate(self.perf):
+            cx = slot * i + slot / 2
+            good = p["actual"] >= p["predicted"]
+            rounded(cr, cx - bw / 2, y(p["actual"]), bw, y(0) - y(p["actual"]), 4)
+            cr.set_source_rgba(*(STATUS_RGB["a"] if good else STATUS_RGB["x"]),
+                               1 if p["final"] else 0.5)
+            cr.fill()
+            cr.set_source_rgb(0.91, 0.92, 0.96)
+            cr.set_line_width(2)
+            cr.move_to(cx - bw / 2 - 4, y(p["predicted"]))
+            cr.line_to(cx + bw / 2 + 4, y(p["predicted"]))
+            cr.stroke()
+            if p.get("average"):
+                cr.arc(cx, y(p["average"]), 3, 0, 2 * math.pi)
+                cr.set_source_rgb(0.79, 0.65, 1.0)
+                cr.fill()
+            cr.set_source_rgb(0.91, 0.92, 0.96)
+            set_font(cr, 11)
+            text_center(cr, str(p["actual"]), cx, y(max(p["actual"], p["predicted"])) - 5)
+            cr.set_source_rgba(0.5, 0.52, 0.7, 1)
+            set_font(cr, 10)
+            text_center(cr, "GW%d" % p["gw"], cx, H - 4)
+        return False
+
+
 # ------------------------------------------------------------------ terrain
 class Pitch(Gtk.DrawingArea):
     """Pelouse stylisée (bandes + lignes), but en bas, demi-cercle central en haut."""
@@ -419,6 +665,14 @@ def token(p):
         b.set_halign(Gtk.Align.START)
         b.set_valign(Gtk.Align.START)
         ov.add_overlay(b)
+    alert = p.get("price_alert")
+    if alert:
+        a = lbl("▼" if alert["dir"] == "down" else "▲", "tok-alert",
+                "price-down" if alert["dir"] == "down" else "price-up", xalign=0.5)
+        a.set_halign(Gtk.Align.END)
+        a.set_valign(Gtk.Align.START)
+        a.set_tooltip_text(price_text(alert))
+        ov.add_overlay(a)
     ov.set_halign(Gtk.Align.CENTER)
     box.pack_start(ov, False, False, 0)
     name = lbl(p["name"].upper(), "tok-name", xalign=0.5, chars=10)
@@ -469,6 +723,9 @@ class FplWidget(Gtk.ApplicationWindow):
 
         self.ui = load_ui()
         self.updating = False
+        self.auto_tried = False
+        self.detail = None          # joueur affiché en fiche détaillée
+        self.settings_open = False
         self.render()
         self.restore_position()
 
@@ -480,11 +737,17 @@ class FplWidget(Gtk.ApplicationWindow):
     # ------------------------------------------------------------ rendu
     def _render_once(self):
         _PIX_CACHE.clear()
-        self.render()
+        if not self.settings_open:          # ne pas effacer des réglages en cours
+            self.render()
         return False
 
     def _tick(self):
-        self.render()
+        try:
+            fpl_core.notify_due()
+        except Exception:  # noqa: BLE001 - une notification ratée ne doit rien casser
+            pass
+        if not self.settings_open:
+            self.render()
         return True
 
     def render(self):
@@ -496,29 +759,47 @@ class FplWidget(Gtk.ApplicationWindow):
         except (OSError, ValueError):
             state = None
 
-        if not state or "xpts" not in state.get("view", {}):
+        if not state or "xpts" not in state.get("view", {}) or state.get("season_over"):
             self.card.pack_start(lbl("FANTASY PL", "brand"), False, False, 0)
-            msg = ("SAISON TERMINÉE" if state and state.get("season_over")
-                   else "CALCUL DE L'ÉQUIPE…")
+            if state and state.get("season_over"):
+                msg = "SAISON TERMINÉE"
+            elif self.updating or not self.auto_tried:
+                msg = "CALCUL DE L'ÉQUIPE…"
+            else:
+                msg = "PAS DE DONNÉES"
             self.card.pack_start(lbl(msg, "title"), False, False, 6)
-            if not self.updating:
+            if state and state.get("last_error"):
+                self.card.pack_start(self.banner(state), False, False, 4)
+            if not self.updating and not self.auto_tried:
+                self.auto_tried = True      # une seule tentative auto, ensuite bouton
                 self.run_update()
             self.card.show_all()
+            self.resize(1, 1)
             return
 
         v = state["view"]
         self.card.pack_start(self.header(v), False, False, 0)
+        banner = self.banner(state)
+        if banner:
+            self.card.pack_start(banner, False, False, 6)
         self.card.pack_start(self.tab_bar(), False, False, 10)
-        tab = self.ui.get("tab", "team")
-        if tab == "matches":
-            self.card.pack_start(self.matches_view(state.get("matches", {})), False, False, 0)
-        elif tab == "table":
-            self.card.pack_start(self.table_view(state.get("table", [])), False, False, 0)
-        elif tab == "diffs":
-            self.card.pack_start(self.diffs_view(state.get("differentials", [])),
-                                 False, False, 0)
+        if self.settings_open:
+            content = self.settings_view(state)
+        elif self.detail:
+            content = self.player_card(self.detail, v)
         else:
-            self.team_tab(state, v)
+            tab = self.ui.get("tab", "team")
+            if tab == "matches":
+                content = self.matches_view(state.get("matches", {}))
+            elif tab == "table":
+                content = self.table_view(state.get("table", []))
+            elif tab == "diffs":
+                content = self.diffs_view(state.get("differentials", []))
+            elif tab == "perf":
+                content = self.perf_view(state)
+            else:
+                content = self.team_tab(state, v)
+        self.card.pack_start(self.scroller(content), False, False, 0)
         self.card.pack_start(Gtk.Separator(), False, False, 0)
 
         upd = datetime.fromisoformat(state["updated"]).astimezone()
@@ -541,8 +822,13 @@ class FplWidget(Gtk.ApplicationWindow):
         box.pack_start(left, True, True, 0)
 
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        top = Gtk.Box(spacing=4)
+        top = Gtk.Box(spacing=0)
         top.pack_end(self.refresh_button(), False, False, 0)
+        gear = Gtk.Button(label="⚙")
+        gear.get_style_context().add_class("refresh")
+        gear.set_tooltip_text("Réglages")
+        gear.connect("clicked", self.on_settings)
+        top.pack_end(gear, False, False, 0)
         right.pack_start(top, False, False, 0)
         xp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         xp.pack_start(lbl("%.1f" % v["xpts"], "big-xp", xalign=1.0), False, False, 0)
@@ -556,36 +842,44 @@ class FplWidget(Gtk.ApplicationWindow):
         bar = Gtk.Box(spacing=2, homogeneous=True)
         bar.get_style_context().add_class("tabs")
         current = self.ui.get("tab", "team")
-        for key, text in (("team", "ÉQUIPE"), ("matches", "MATCHS"),
-                          ("table", "CLASSEMENT"), ("diffs", "DIFFÉRENTIELS")):
+        tips = {"diffs": "Différentiels : joueurs peu sélectionnés à forts xPts",
+                "perf": "Suivi : points réels de l'équipe contre xPts prévus"}
+        overlay = self.detail is not None or self.settings_open
+        for key, text in (("team", "ÉQUIPE"), ("matches", "MATCHS"), ("table", "CLASSEMENT"),
+                          ("diffs", "DIFFS"), ("perf", "SUIVI")):
             b = Gtk.Button(label=text)
-            if key == current:
+            if key in tips:
+                b.set_tooltip_text(tips[key])
+            if key == current and not overlay:
                 b.get_style_context().add_class("active")
             b.connect("clicked", self.on_tab, key)
             bar.pack_start(b, True, True, 0)
         return bar
 
     def on_tab(self, _b, key):
+        self.detail = None
+        self.settings_open = False
         self.ui["tab"] = key
         save_ui(self.ui)
         self.render()
 
     def team_tab(self, state, v):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         top = Gtk.Box(spacing=6)
         top.pack_start(lbl("ONZE DE DÉPART", "section"), False, False, 0)
         top.pack_end(self.segmented(), False, False, 0)
-        self.card.pack_start(top, False, False, 0)
+        box.pack_start(top, False, False, 0)
         if self.ui.get("view") == "list":
-            self.card.pack_start(self.list_view(v), False, False, 4)
+            box.pack_start(self.list_view(v), False, False, 4)
         else:
-            self.card.pack_start(self.pitch_view(v), False, False, 4)
-        self.card.pack_start(Gtk.Separator(), False, False, 0)
-        self.card.pack_start(lbl("PLAN DE TRANSFERTS · 1 PAR JOURNÉE", "section"),
-                             False, False, 0)
+            box.pack_start(self.pitch_view(v), False, False, 4)
+        box.pack_start(Gtk.Separator(), False, False, 0)
+        box.pack_start(lbl("PLAN DE TRANSFERTS · 1 PAR JOURNÉE", "section"), False, False, 0)
         plan_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         for i, e in enumerate(state.get("plan", [])):
             plan_box.pack_start(self.plan_row(e, now=(i == 0)), False, False, 0)
-        self.card.pack_start(plan_box, False, False, 6)
+        box.pack_start(plan_box, False, False, 6)
+        return box
 
     # ---------------------------------------------------------- matchs
     def matches_view(self, m):
@@ -668,7 +962,7 @@ class FplWidget(Gtk.ApplicationWindow):
             if p["pos"] != current:
                 current = p["pos"]
                 box.pack_start(lbl(pos_title[current], "section"), False, False, 5)
-            box.pack_start(self.diff_row(p), False, False, 0)
+            box.pack_start(clickable(self.diff_row(p), self.opener(p)), False, False, 0)
         return box
 
     def diff_row(self, p):
@@ -773,7 +1067,7 @@ class FplWidget(Gtk.ApplicationWindow):
             players = [p for p in v["xi"] if p["pos"] == pos]
             row.set_size_request(min(len(players), 5) * 70, -1)
             for p in players:
-                row.pack_start(token(p), False, False, 0)
+                row.pack_start(clickable(token(p), self.opener(p)), False, False, 0)
             lines.pack_start(row, True, True, 0)
         ov.add_overlay(lines)
         box.pack_start(ov, False, False, 0)
@@ -792,7 +1086,7 @@ class FplWidget(Gtk.ApplicationWindow):
             b.pack_start(lbl("%s · %.1f" % (p["pos"], p["xp"]), "bench-xp", xalign=0.5),
                          False, False, 0)
             b.set_tooltip_text(player_tooltip(p))
-            strip.pack_start(b, True, True, 0)
+            strip.pack_start(clickable(b, self.opener(p)), True, True, 0)
         box.pack_start(strip, False, False, 0)
         return box
 
@@ -800,10 +1094,11 @@ class FplWidget(Gtk.ApplicationWindow):
     def list_view(self, v):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         for p in v["xi"]:
-            box.pack_start(self.list_row(p), False, False, 0)
+            box.pack_start(clickable(self.list_row(p), self.opener(p)), False, False, 0)
         box.pack_start(lbl("BANC", "section"), False, False, 6)
         for p in v["bench"]:
-            box.pack_start(self.list_row(p, bench=True), False, False, 0)
+            box.pack_start(clickable(self.list_row(p, bench=True), self.opener(p)),
+                           False, False, 0)
         return box
 
     def list_row(self, p, bench=False):
@@ -821,6 +1116,9 @@ class FplWidget(Gtk.ApplicationWindow):
         meta = "%s · %s · %.1f M" % (p["pos"], p["team"].upper(), p["price"])
         if p["status"] != "a" and p.get("chance") is not None:
             meta += " · %d%%" % p["chance"]
+        alert = p.get("price_alert")
+        if alert:
+            meta += "  " + ("▼ PRIX" if alert["dir"] == "down" else "▲ PRIX")
         mid.pack_start(lbl(meta, "meta"), False, False, 0)
         row.pack_start(mid, True, True, 0)
 
@@ -839,6 +1137,316 @@ class FplWidget(Gtk.ApplicationWindow):
         row.pack_start(xp_box, False, False, 0)
         row.set_tooltip_text(player_tooltip(p))
         return row
+
+    # -------------------------------------------------- zone défilante
+    def scroller(self, content):
+        """Le contenu défile si le widget dépasse la hauteur de l'écran."""
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_propagate_natural_height(True)
+        sw.set_overlay_scrolling(True)
+        mon = self.get_screen().get_display().get_primary_monitor()
+        avail = mon.get_workarea().height if mon else 900
+        sw.set_max_content_height(max(320, avail - 260))
+        sw.add(content)
+        return sw
+
+    # ----------------------------------------------------- bannière
+    def banner(self, state):
+        """Signale une mise à jour en échec ou des données trop anciennes."""
+        err = state.get("last_error")
+        updated = state.get("updated")
+        age = None
+        if updated:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(updated)).total_seconds()
+        hours = (state.get("config") or {}).get("update_hours", 2)
+        stale = age is not None and age > (hours * 2 + 0.25) * 3600
+        if not err and not stale:
+            return None
+        box = Gtk.Box(spacing=6)
+        box.get_style_context().add_class("banner")
+        if err:
+            txt = "⚠ " + err["message"]
+            if age is not None:
+                txt += " · données d'il y a %s" % ago(age)
+        else:
+            box.get_style_context().add_class("warn")
+            txt = "⚠ Données d'il y a %s : mise à jour en retard" % ago(age)
+        msg = lbl(txt)
+        msg.set_line_wrap(True)
+        msg.set_max_width_chars(44)
+        box.pack_start(msg, True, True, 0)
+        btn = Gtk.Button(label="…" if self.updating else "RÉESSAYER")
+        btn.connect("clicked", lambda *_: self.run_update())
+        box.pack_end(btn, False, False, 0)
+        if err:
+            box.set_tooltip_text("Échec le %s\n%s" % (
+                datetime.fromisoformat(err["time"]).astimezone().strftime("%d/%m %H:%M"),
+                err["message"]))
+        return box
+
+    # -------------------------------------------------- fiche joueur
+    def opener(self, p):
+        def open_card():
+            self.detail = p
+            self.settings_open = False
+            self.render()
+        return open_card
+
+    def back_button(self):
+        b = Gtk.Button(label="←  RETOUR")
+        b.get_style_context().add_class("btn-ghost")
+        b.connect("clicked", self.on_back)
+        return b
+
+    def on_back(self, *_):
+        self.detail = None
+        self.settings_open = False
+        self.render()
+
+    def tile(self, value, label, cls=None):
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        t.get_style_context().add_class("tile")
+        t.pack_start(lbl(value, "tile-v", cls, xalign=0.5), False, False, 0)
+        t.pack_start(lbl(label, "tile-l", xalign=0.5), False, False, 0)
+        return t
+
+    def note(self, text, kind=None):
+        box = Gtk.Box()
+        box.get_style_context().add_class("note")
+        if kind:
+            box.get_style_context().add_class(kind)
+        n = lbl(text)
+        n.set_line_wrap(True)
+        n.set_max_width_chars(48)
+        box.pack_start(n, True, True, 0)
+        return box
+
+    def player_card(self, p, v):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        nav = Gtk.Box()
+        nav.pack_start(self.back_button(), False, False, 0)
+        if p.get("role"):
+            badge = lbl("CAPITAINE" if p["role"] == "C" else "VICE-CAPITAINE", "badge")
+            badge.set_valign(Gtk.Align.CENTER)
+            nav.pack_end(badge, False, False, 0)
+        box.pack_start(nav, False, False, 0)
+
+        head = Gtk.Box(spacing=12)
+        head.pack_start(Avatar(p["code"], p["status"], 72), False, False, 0)
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        info.set_valign(Gtk.Align.CENTER)
+        info.pack_start(lbl(p["name"].upper(), "p-name", chars=16), False, False, 0)
+        info.pack_start(lbl(p.get("full_name", ""), "p-sub", chars=30), False, False, 0)
+        info.pack_start(lbl("%s · %s · %.1f M" % (
+            p.get("team_name", p["team"]), p["pos"], p["price"]), "p-sub"), False, False, 0)
+        head.pack_start(info, True, True, 0)
+        box.pack_start(head, False, False, 0)
+
+        tiles = Gtk.Box(spacing=6, homogeneous=True)
+        tiles.pack_start(self.tile("%.1f" % p["xp"], "xPTS GW%d" % v["gw"], "xp-hi"),
+                         True, True, 0)
+        tiles.pack_start(self.tile(str(p.get("total_points", "–")), "PTS SAISON"), True, True, 0)
+        tiles.pack_start(self.tile("%.1f" % p.get("form", 0), "FORME"), True, True, 0)
+        tiles.pack_start(self.tile("%.1f%%" % p.get("ownership", 0), "SÉLECTION"), True, True, 0)
+        box.pack_start(tiles, False, False, 0)
+
+        if p.get("news"):
+            box.pack_start(self.note("⚠ " + p["news"], "bad" if p["status"] != "d" else None),
+                           False, False, 0)
+        if p.get("price_alert"):
+            a = p["price_alert"]
+            box.pack_start(self.note(("▼ " if a["dir"] == "down" else "▲ ") + price_text(a)
+                                     + (" : pense à vendre avant." if a["dir"] == "down" else "."),
+                                     "bad" if a["dir"] == "down" else "good"), False, False, 0)
+        if p.get("recent_starts"):
+            s_, g_ = p["recent_starts"].split("/")
+            box.pack_start(lbl("Titulaire lors de %s des %s derniers matchs de son équipe"
+                               % (s_, g_), "p-sub"), False, False, 0)
+
+        # Prochaines journées
+        box.pack_start(lbl("PROCHAINES JOURNÉES · xPTS", "section"), False, False, 6)
+        xs = p.get("xp_all") or [p["xp"]]
+        vmax = max([8.0] + xs)
+        for i, gw in enumerate(p.get("gws", [])[:len(xs)]):
+            row = Gtk.Box(spacing=8)
+            row.pack_start(lbl("GW%d" % gw, "plan-gw"), False, False, 0)
+            chips = Gtk.Box(spacing=3)
+            chips.set_size_request(70, -1)
+            fx = p.get("fixtures_all", [])
+            chips.pack_start(fx_chip(fx[i] if i < len(fx) else []), False, False, 0)
+            row.pack_start(chips, False, False, 0)
+            row.pack_start(HBar(xs[i], vmax), True, True, 0)
+            row.pack_start(lbl("%.1f" % xs[i], "bar-v", xalign=1.0), False, False, 0)
+            box.pack_start(row, False, False, 0)
+
+        # Détail des xPts
+        if p.get("breakdown"):
+            box.pack_start(lbl("DÉTAIL DES xPTS · GW%d (BARÈME FPL)" % v["gw"], "section"),
+                           False, False, 6)
+            items = sorted(p["breakdown"].items(), key=lambda kv: -abs(kv[1]))
+            bmax = max(abs(x) for _k, x in items)
+            for k, val in items:
+                row = Gtk.Box(spacing=8)
+                row.pack_start(lbl(k.capitalize(), "bar-k"), False, False, 0)
+                row.pack_start(HBar(val, bmax), True, True, 0)
+                row.pack_start(lbl("%+.1f" % val, "bar-v",
+                                   "delta-pos" if val >= 0 else "delta-neg", xalign=1.0),
+                               False, False, 0)
+                box.pack_start(row, False, False, 0)
+
+        # Historique
+        box.pack_start(lbl("DERNIÈRES JOURNÉES · POINTS FPL RÉELS", "section"), False, False, 6)
+        if p.get("history"):
+            box.pack_start(HistoryChart(p["history"]), False, False, 0)
+        else:
+            box.pack_start(lbl("Pas encore de données cette saison", "plan-none"),
+                           False, False, 0)
+        return box
+
+    # --------------------------------------------------------- suivi
+    def perf_view(self, state):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        perf = state.get("performance", [])
+        intro = lbl("Points réellement marqués par l'équipe virtuelle (onze figé à la "
+                    "deadline, remplacements automatiques et capitaine compris), comparés "
+                    "aux xPts prévus.", "intro")
+        intro.set_line_wrap(True)
+        intro.set_max_width_chars(52)
+        box.pack_start(intro, False, False, 0)
+        if not perf:
+            v = state["view"]
+            date, _left, _u = deadline_info(v["deadline"])
+            box.pack_start(self.note("Le suivi commence avec la GW%d : les premiers points "
+                                     "réels s'afficheront dès les premiers matchs après la "
+                                     "deadline (%s)." % (v["gw"], date.lower()), "good"),
+                           False, False, 6)
+            return box
+
+        actual = sum(p["actual"] for p in perf)
+        pred = sum(p["predicted"] for p in perf)
+        avgs = [p["average"] for p in perf if p.get("average")]
+        mae = sum(abs(p["actual"] - p["predicted"]) for p in perf) / len(perf)
+        tiles = Gtk.Box(spacing=6, homogeneous=True)
+        tiles.pack_start(self.tile(str(actual), "PTS RÉELS", "xp-hi"), True, True, 0)
+        tiles.pack_start(self.tile("%.0f" % pred, "xPTS PRÉVUS"), True, True, 0)
+        tiles.pack_start(self.tile("%.1f" % (actual / len(perf)), "MOY. / GW"), True, True, 0)
+        tiles.pack_start(self.tile("%.1f" % (sum(avgs) / len(avgs)) if avgs else "–",
+                                   "MOY. FPL"), True, True, 0)
+        box.pack_start(tiles, False, False, 4)
+        box.pack_start(PerfChart(perf), False, False, 4)
+        legend = Gtk.Box(spacing=10)
+        legend.pack_start(lbl("▮ réel", "legend", "zone-ucl"), False, False, 0)
+        legend.pack_start(lbl("— prévu", "legend"), False, False, 0)
+        legend.pack_start(lbl("● moyenne FPL", "legend"), False, False, 0)
+        legend.pack_end(lbl("écart moyen %.1f pts" % mae, "legend"), False, False, 0)
+        box.pack_start(legend, False, False, 0)
+
+        g = Gtk.Grid(column_spacing=10, row_spacing=3)
+        for c, h in enumerate(["GW", "RÉEL", "PRÉVU", "ÉCART", "CAPITAINE", ""]):
+            g.attach(lbl(h, "th", xalign=0.0 if c in (0, 4) else 0.5), c, 0, 1, 1)
+        for r, p in enumerate(reversed(perf), 1):
+            d = p["actual"] - p["predicted"]
+            g.attach(lbl("GW%d" % p["gw"], "td-team"), 0, r, 1, 1)
+            g.attach(lbl(str(p["actual"]), "td-pts", xalign=0.5), 1, r, 1, 1)
+            g.attach(lbl("%.1f" % p["predicted"], "td", xalign=0.5), 2, r, 1, 1)
+            g.attach(lbl("%+.1f" % d, "td", "delta-pos" if d >= 0 else "delta-neg",
+                         xalign=0.5), 3, r, 1, 1)
+            cap = lbl("%s %d" % (p["captain"].upper(), p["captain_pts"]), "td", chars=14)
+            cap.set_hexpand(True)
+            g.attach(cap, 4, r, 1, 1)
+            g.attach(lbl("" if p["final"] else "PROVISOIRE", "prov", xalign=1.0), 5, r, 1, 1)
+        box.pack_start(g, False, False, 6)
+        return box
+
+    # ------------------------------------------------------ réglages
+    def on_settings(self, *_):
+        self.settings_open = not self.settings_open
+        self.detail = None
+        self.render()
+
+    def settings_view(self, state):
+        cfg = fpl_core.load_config()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.get_style_context().add_class("settings")
+        nav = Gtk.Box()
+        nav.pack_start(lbl("RÉGLAGES", "section"), False, False, 0)
+        box.pack_start(nav, False, False, 0)
+        g = Gtk.Grid(column_spacing=12, row_spacing=12)
+        row = [0]
+
+        def add(title, hint, control):
+            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            t.pack_start(lbl(title, "set-k"), False, False, 0)
+            h = lbl(hint, "set-h")
+            h.set_line_wrap(True)
+            h.set_max_width_chars(34)
+            t.pack_start(h, False, False, 0)
+            t.set_hexpand(True)
+            control.set_valign(Gtk.Align.CENTER)
+            control.set_halign(Gtk.Align.END)
+            g.attach(t, 0, row[0], 1, 1)
+            g.attach(control, 1, row[0], 1, 1)
+            row[0] += 1
+
+        horizon = Gtk.SpinButton.new_with_range(3, 8, 1)
+        horizon.set_value(cfg["horizon"])
+        add("Journées anticipées", "Plus long : moins de transferts, mais moins réactif "
+            "aux blessures", horizon)
+        diff = Gtk.SpinButton.new_with_range(1, 20, 0.5)
+        diff.set_digits(1)
+        diff.set_value(cfg["diff_max_ownership"])
+        add("Seuil des différentiels (%)", "Joueurs sélectionnés par moins de ce "
+            "pourcentage de managers", diff)
+        freq = Gtk.ComboBoxText()
+        for hrs in fpl_core.UPDATE_HOURS_CHOICES:
+            freq.append(str(hrs), "toutes les %d h" % hrs)
+        freq.set_active_id(str(cfg["update_hours"]))
+        add("Mise à jour automatique", "Blessures, prix, résultats et classement", freq)
+        notif = Gtk.Switch()
+        notif.set_active(cfg["notifications"])
+        add("Alerte avant la deadline", "Notification avec le transfert conseillé "
+            "et le capitaine", notif)
+        before = Gtk.SpinButton.new_with_range(1, 24, 1)
+        before.set_value(cfg["notify_hours"])
+        add("Prévenir combien d'heures avant", "Entre 1 et 24 h", before)
+        price = Gtk.Switch()
+        price.set_active(cfg["price_alerts"])
+        add("Alertes de prix", "Baisse probable cette nuit d'un joueur de l'équipe", price)
+        box.pack_start(g, False, False, 4)
+
+        def save(*_):
+            new = dict(cfg, horizon=int(horizon.get_value()),
+                       diff_max_ownership=round(diff.get_value(), 1),
+                       update_hours=int(freq.get_active_id() or cfg["update_hours"]),
+                       notifications=notif.get_active(), notify_hours=int(before.get_value()),
+                       price_alerts=price.get_active())
+            fpl_core.save_config(new)
+            if new["update_hours"] != cfg["update_hours"]:
+                fpl_core.write_timer(new["update_hours"])
+            self.settings_open = False
+            self.run_update()
+
+        def test(*_):
+            fpl_core.send_notification("FPL Widget", "Les notifications fonctionnent ✓")
+
+        btns = Gtk.Box(spacing=6)
+        t = Gtk.Button(label="TESTER UNE NOTIFICATION")
+        t.get_style_context().add_class("btn-ghost")
+        t.connect("clicked", test)
+        btns.pack_start(t, False, False, 0)
+        ok = Gtk.Button(label="ENREGISTRER")
+        ok.get_style_context().add_class("btn-primary")
+        ok.connect("clicked", save)
+        btns.pack_end(ok, False, False, 0)
+        cancel = Gtk.Button(label="ANNULER")
+        cancel.get_style_context().add_class("btn-ghost")
+        cancel.connect("clicked", self.on_back)
+        btns.pack_end(cancel, False, False, 0)
+        box.pack_start(btns, False, False, 8)
+        box.pack_start(lbl("Réglages enregistrés dans ~/.config/fpl-widget/config.json",
+                           "legend"), False, False, 0)
+        return box
 
     # ------------------------------------------------------------ plan
     def plan_row(self, e, now):

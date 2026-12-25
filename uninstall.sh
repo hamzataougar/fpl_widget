@@ -20,7 +20,7 @@ update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || tru
 
 if [[ "${1:-}" == "--purge" ]]; then
   say "Suppression des données, du cache et des polices"
-  rm -rf "$HOME/.local/share/fpl-widget" "$HOME/.cache/fpl-widget" \
+  rm -rf "$HOME/.local/share/fpl-widget" "$HOME/.cache/fpl-widget" "$HOME/.config/fpl-widget" \
          "$HOME/.local/share/fonts/fpl-widget"
   fc-cache -f >/dev/null 2>&1 || true
 fi

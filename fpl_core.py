@@ -1,8 +1,11 @@
 """Moteur FPL : points attendus (xPts) calculés avec le barème officiel FPL,
-équipe virtuelle optimisée sur plusieurs journées, un transfert par journée."""
+équipe virtuelle optimisée sur plusieurs journées, un transfert par journée,
+suivi des performances, alertes (deadline, prix) et réglages."""
 import json
 import math
 import os
+import shutil
+import subprocess
 import time
 from datetime import datetime, timezone
 
@@ -10,28 +13,96 @@ import requests
 
 API = "https://fantasy.premierleague.com/api/"
 HEADERS = {"User-Agent": "Mozilla/5.0 (fpl-widget)"}
+HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.expanduser("~/.local/share/fpl-widget")
 STATE_FILE = os.path.join(DATA_DIR, "state.json")
-PHOTO_DIR = os.path.expanduser("~/.cache/fpl-widget/photos")
-BADGE_DIR = os.path.expanduser("~/.cache/fpl-widget/badges")
+NOTIFY_FILE = os.path.join(DATA_DIR, "notified.json")
+CONFIG_DIR = os.path.expanduser("~/.config/fpl-widget")
+CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
+TIMER_FILE = os.path.expanduser("~/.config/systemd/user/fpl-widget-update.timer")
+CACHE_DIR = os.path.expanduser("~/.cache/fpl-widget")
+PHOTO_DIR = os.path.join(CACHE_DIR, "photos")
+BADGE_DIR = os.path.join(CACHE_DIR, "badges")
+LIVE_DIR = os.path.join(CACHE_DIR, "live")
 BADGE_URL = "https://resources.premierleague.com/premierleague/badges/100/t{code}.png"
 PHOTO_URLS = [
     "https://resources.premierleague.com/premierleague25/photos/players/110x140/{code}.png",
     "https://resources.premierleague.com/premierleague/photos/players/110x140/p{code}.png",
 ]
 
-MODEL_VERSION = 2
+MODEL_VERSION = 3
 SQUAD_SHAPE = {1: 2, 2: 5, 3: 5, 4: 3}            # GK, DEF, MID, FWD
 POS_NAME = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 POS_KEY = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}  # clés du barème FPL
 DC_THRESHOLD = {2: 10, 3: 12, 4: 12}               # contributions défensives (règle FPL)
-HORIZON = 5                                        # journées prises en compte
-GW_WEIGHTS = [1.0, 0.9, 0.8, 0.7, 0.6]
 PLAN_STEPS = 4                                     # transferts planifiés affichés
-EXTRA_GWS = HORIZON + PLAN_STEPS                   # journées calculées
 MIN_GAIN = 0.5                                     # gain minimal (xPts pondérés)
 HOME_ADV = 1.10
 AWAY_PEN = 0.92
+RECENT_GWS = 5                                     # journées pour la forme de titularisation
+RECENT_WEIGHT = 0.6                                # poids des journées récentes
+DIFF_PER_POS = {1: 2, 2: 3, 3: 3, 4: 3}
+UPDATE_HOURS_CHOICES = [1, 2, 3, 4, 6, 8, 12]
+
+# ------------------------------------------------------------------- réglages
+DEFAULT_CONFIG = {
+    "horizon": 5,                # journées anticipées (3 à 8)
+    "diff_max_ownership": 5.0,   # seuil des différentiels, en % de sélection
+    "update_hours": 2,           # fréquence de mise à jour automatique
+    "notifications": True,       # alerte avant la deadline
+    "notify_hours": 2,           # combien d'heures avant la deadline
+    "price_alerts": True,        # alerte baisse de prix d'un joueur de l'équipe
+}
+
+# Valeurs dérivées des réglages (voir apply_config)
+HORIZON = 5
+GW_WEIGHTS = [1.0, 0.9, 0.8, 0.7, 0.6]
+EXTRA_GWS = HORIZON + PLAN_STEPS
+DIFF_MAX_OWNERSHIP = 5.0
+
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        with open(CONFIG_FILE) as f:
+            cfg.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    cfg["horizon"] = int(clamp(int(cfg["horizon"]), 3, 8))
+    cfg["diff_max_ownership"] = float(clamp(float(cfg["diff_max_ownership"]), 0.5, 30))
+    if int(cfg["update_hours"]) not in UPDATE_HOURS_CHOICES:
+        cfg["update_hours"] = 2
+    cfg["notify_hours"] = int(clamp(int(cfg["notify_hours"]), 1, 24))
+    return cfg
+
+
+def save_config(cfg):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(CONFIG_FILE, "w") as f:
+        json.dump(cfg, f, indent=1)
+
+
+def apply_config(cfg):
+    global HORIZON, GW_WEIGHTS, EXTRA_GWS, DIFF_MAX_OWNERSHIP
+    HORIZON = cfg["horizon"]
+    GW_WEIGHTS = [round(max(0.3, 1.0 - 0.1 * i), 2) for i in range(HORIZON)]
+    EXTRA_GWS = HORIZON + PLAN_STEPS
+    DIFF_MAX_OWNERSHIP = cfg["diff_max_ownership"]
+
+
+def write_timer(hours):
+    """Réécrit la fréquence du timer systemd et le recharge."""
+    if not os.path.exists(TIMER_FILE):
+        return False
+    with open(TIMER_FILE) as f:
+        lines = f.read().splitlines()
+    lines = ["OnCalendar=*-*-* 00/%d:00:00" % hours if l.startswith("OnCalendar=") else l
+             for l in lines]
+    with open(TIMER_FILE, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+    subprocess.run(["systemctl", "--user", "restart", "fpl-widget-update.timer"], check=False)
+    return True
 
 
 # --------------------------------------------------------------------- outils
@@ -64,6 +135,30 @@ def clamp(x, lo, hi):
     return max(lo, min(hi, x))
 
 
+def parse_time(s):
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def get_live(season, gw, cacheable):
+    """Stats de tous les joueurs pour une journée ({id: stats}). Une journée terminée
+    et validée ne change plus : elle est gardée en cache sur disque."""
+    path = os.path.join(LIVE_DIR, "%s_gw%d.json" % (season, gw))
+    if os.path.exists(path):
+        try:
+            with open(path) as f:
+                return {int(k): v for k, v in json.load(f).items()}
+        except (OSError, ValueError):
+            pass
+    raw = fetch("event/%d/live/" % gw)
+    live = {e["id"]: e["stats"] for e in raw.get("elements", [])}
+    if cacheable and live:
+        os.makedirs(LIVE_DIR, exist_ok=True)
+        with open(path + ".tmp", "w") as f:
+            json.dump(live, f)
+        os.replace(path + ".tmp", path)
+    return live
+
+
 # --------------------------------------------------------------------- modèle
 class Data:
     def __init__(self):
@@ -73,9 +168,14 @@ class Data:
         self.sell_fee = bs["game_config"]["rules"].get("transfers_sell_on_fee", 0.5)
         self.budget = bs["game_config"]["rules"].get("squad_total_spend", 1000)
         self.max_club = bs["game_config"]["rules"].get("squad_team_limit", 3)
+        self.price_deadlines = bs["game_config"]["settings"].get("price_change_deadlines", [])
         self.teams = {t["id"]: t for t in bs["teams"]}
         self.players = {p["id"]: p for p in bs["elements"]}
         self.events = bs["events"]
+        self.event = {e["id"]: e for e in bs["events"]}
+        # Saison : année de la deadline de la GW1 (ex. « 2026-27 »)
+        y = parse_time(self.events[0]["deadline_time"]).year if self.events else 0
+        self.season = "%d-%02d" % (y, (y + 1) % 100)
         self.raw_fixtures = fixtures
         cur = next((e for e in bs["events"] if e["is_current"]), None)
         self.current_gw = cur["id"] if cur else None
@@ -85,11 +185,15 @@ class Data:
         self.gws = [self.next_gw + i for i in range(EXTRA_GWS)] if nxt else []
 
         self.team_games = {}
-        self.fixtures = {}   # fixtures[team][gw] = [(adversaire, domicile, fdr)]
+        self.team_gw_games = {}   # matchs terminés par équipe et par journée
+        self.fixtures = {}        # fixtures[team][gw] = [(adversaire, domicile, fdr)]
         for f in fixtures:
             if f["finished"]:
                 for t in (f["team_h"], f["team_a"]):
                     self.team_games[t] = self.team_games.get(t, 0) + 1
+                    if f["event"]:
+                        g = self.team_gw_games.setdefault(t, {})
+                        g[f["event"]] = g.get(f["event"], 0) + 1
             if f["event"] is None or f["finished"]:
                 continue
             for team, opp, home, diff in (
@@ -98,11 +202,32 @@ class Data:
             ):
                 self.fixtures.setdefault(team, {}).setdefault(f["event"], []).append(
                     (opp, home, diff))
+        self._load_recent()
         self._team_strength()
         self.xp = {}         # xp[pid] = [xPts journée N, N+1, ...]
         self.breakdown = {}  # détail du calcul pour la journée N
         for pid, p in self.players.items():
             self.xp[pid], self.breakdown[pid] = self._player_xp(p)
+
+    # Journées récentes : titularisations, minutes et points de chaque joueur
+    def _load_recent(self):
+        done = [e for e in self.events if e["finished"]][-RECENT_GWS:]
+        self.recent_gws = [e["id"] for e in done]
+        self.recent = {}
+        for e in done:
+            try:
+                live = get_live(self.season, e["id"], cacheable=e["data_checked"])
+            except requests.RequestException:
+                continue
+            for pid, st in live.items():
+                r = self.recent.setdefault(pid, {"starts": 0, "history": []})
+                r["starts"] += st.get("starts", 0)
+                r["history"].append({"gw": e["id"], "pts": st.get("total_points", 0),
+                                     "min": st.get("minutes", 0)})
+
+    def recent_team_games(self, team):
+        g = self.team_gw_games.get(team, {})
+        return sum(g.get(gw, 0) for gw in self.recent_gws)
 
     # Attaque = xG marqués par match, défense = xG concédés par match
     def _team_strength(self):
@@ -131,6 +256,16 @@ class Data:
         later = {"a": 1.0, "d": 1.0, "s": 1.0, "i": 0.5}.get(st, 0.0)
         return now, later
 
+    def start_rate(self, p):
+        """Taux de titularisation : saison complète mélangée aux 5 dernières journées."""
+        season = clamp(p["starts"] / max(self.team_games.get(p["team"], 0), 1), 0, 1)
+        games = self.recent_team_games(p["team"])
+        rec = self.recent.get(p["id"])
+        if not games or rec is None:
+            return season
+        recent = clamp(rec["starts"] / games, 0, 1)
+        return (1 - RECENT_WEIGHT) * season + RECENT_WEIGHT * recent
+
     def _player_xp(self, p):
         empty = [0.0] * len(self.gws)
         if not self.gws or not p.get("can_select", True) or p["minutes"] == 0:
@@ -138,11 +273,10 @@ class Data:
         S = self.scoring
         pos = p["element_type"]
         key = POS_KEY[pos]
-        tg = max(self.team_games.get(p["team"], 0), 1)
         starts, minutes = p["starts"], p["minutes"]
 
         # Temps de jeu attendu
-        start_rate = clamp(starts / tg, 0, 1)
+        start_rate = self.start_rate(p)
         mps = clamp(minutes / starts, 0, 90) if starts else 20
         p_sub = 0.25 * (1 - start_rate)
         p_app = clamp(start_rate + p_sub, 0, 1)
@@ -200,6 +334,17 @@ class Data:
             res.append([{"opp": self.teams[o]["short_name"], "home": h, "fdr": d}
                         for o, h, d in fx])
         return res
+
+    def price_alert(self, p):
+        """Variation de prix probable dans les 3 prochaines nuits (±100 % = changement)."""
+        for proj in p.get("price_change_projections") or []:
+            pct = float(proj.get("projected_percent") or 0)
+            off = proj.get("offset", 0)
+            if abs(pct) >= 100:
+                date = self.price_deadlines[off] if off < len(self.price_deadlines) else None
+                return {"dir": "down" if pct < 0 else "up", "offset": off, "date": date,
+                        "pct": float(p.get("price_change_percent") or 0)}
+        return None
 
 
 # ------------------------------------------------------------------ sélection
@@ -291,7 +436,7 @@ def build_squad(data):
 
     starts = [
         fill(lambda i: data.players[i]["now_cost"]),                       # la moins chère
-        fill(lambda i: -horizon_value(i, data) / data.players[i]["now_cost"]),  # rapport qualité/prix
+        fill(lambda i: -horizon_value(i, data) / data.players[i]["now_cost"]),  # qualité/prix
     ]
     results = []
     for s in starts:
@@ -313,7 +458,8 @@ def best_transfer(squad, purchase, bank, data, start=0):
     best = None
     for out in squad:
         pos = data.players[out]["element_type"]
-        forced = data.xp[out][start] == 0 and data.xp[out][min(start + 1, len(data.gws) - 1)] == 0
+        forced = (data.xp[out][start] == 0
+                  and data.xp[out][min(start + 1, len(data.gws) - 1)] == 0)
         budget = bank + sell_price(out, purchase, data)
         for inn in candidates(data, pos, top=60, cheap=8, start=start):
             if inn in squad or data.players[inn]["now_cost"] > budget:
@@ -354,37 +500,34 @@ def plan_transfers(squad, purchase, bank, data, first=0):
     return plan
 
 
-# --------------------------------------------------------------------- photos
+# --------------------------------------------------------------------- images
+def _download(url, path):
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=15)
+        if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
+            with open(path + ".tmp", "wb") as f:
+                f.write(r.content)
+            os.replace(path + ".tmp", path)
+            return True
+    except requests.RequestException:
+        pass
+    return False
+
+
 def ensure_photo(code):
     os.makedirs(PHOTO_DIR, exist_ok=True)
     path = os.path.join(PHOTO_DIR, "%s.png" % code)
-    if os.path.exists(path):
-        return
-    for url in PHOTO_URLS:
-        try:
-            r = requests.get(url.format(code=code), headers=HEADERS, timeout=15)
-            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
-                with open(path + ".tmp", "wb") as f:
-                    f.write(r.content)
-                os.replace(path + ".tmp", path)
+    if not os.path.exists(path):
+        for url in PHOTO_URLS:
+            if _download(url.format(code=code), path):
                 return
-        except requests.RequestException:
-            pass
 
 
 def ensure_badge(code):
     os.makedirs(BADGE_DIR, exist_ok=True)
     path = os.path.join(BADGE_DIR, "%s.png" % code)
-    if os.path.exists(path):
-        return
-    try:
-        r = requests.get(BADGE_URL.format(code=code), headers=HEADERS, timeout=15)
-        if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
-            with open(path + ".tmp", "wb") as f:
-                f.write(r.content)
-            os.replace(path + ".tmp", path)
-    except requests.RequestException:
-        pass
+    if not os.path.exists(path):
+        _download(BADGE_URL.format(code=code), path)
 
 
 # ------------------------------------------------------- matchs & classement
@@ -456,12 +599,8 @@ def build_table(data):
 
 
 # ------------------------------------------------------------- différentiels
-DIFF_MAX_OWNERSHIP = 5.0                    # % de managers qui l'ont sélectionné
-DIFF_PER_POS = {1: 2, 2: 3, 3: 3, 4: 3}
-
-
 def build_differentials(data, squad):
-    """Joueurs peu sélectionnés (< 5 %) mais avec de forts xPts sur 5 journées."""
+    """Joueurs peu sélectionnés (< seuil %) mais avec de forts xPts sur l'horizon."""
     pool = []
     for pid, p in data.players.items():
         own = float(p["selected_by_percent"] or 0)
@@ -475,12 +614,70 @@ def build_differentials(data, squad):
                       key=lambda i: -horizon_value(i, data))[:n]
         for pid in best:
             v = player_view(pid, data)
-            v["ownership"] = float(data.players[pid]["selected_by_percent"])
             v["xp5"] = round(sum(data.xp[pid][:HORIZON]), 1)
             v["in_squad"] = pid in squad
             out.append(v)
             ensure_photo(data.players[pid]["code"])
     return out
+
+
+# --------------------------------------------------------------- performance
+def gw_points(snap, live):
+    """Points FPL réels d'un onze figé à la deadline, avec remplacements
+    automatiques (banc dans l'ordre, formation valide) et capitaine → vice."""
+    def mins(pid):
+        return live.get(pid, {}).get("minutes", 0)
+
+    def pts(pid):
+        return live.get(pid, {}).get("total_points", 0)
+
+    pos = snap["pos"]
+    xi = list(snap["xi"])
+    bench = list(snap["bench"])
+    for out in [p for p in xi if mins(p) == 0]:
+        for sub in bench:
+            if mins(sub) == 0:
+                continue
+            if (pos[str(out)] == 1) != (pos[str(sub)] == 1):
+                continue                     # gardien uniquement contre gardien
+            new = [sub if p == out else p for p in xi]
+            counts = {k: sum(pos[str(p)] == k for p in new) for k in (2, 3, 4)}
+            if counts[2] >= 3 and counts[3] >= 2 and counts[4] >= 1:
+                xi = new
+                bench.remove(sub)
+                break
+    cap = snap["captain"] if mins(snap["captain"]) > 0 else snap["vice"]
+    total = sum(pts(p) for p in xi) + (pts(cap) if cap in xi else 0)
+    return total, xi, cap
+
+
+def update_performance(state, data):
+    perf = {str(p["gw"]): p for p in state.get("performance", [])}
+    for gw_s, snap in state.get("snapshots", {}).items():
+        gw = int(gw_s)
+        ev = data.event.get(gw)
+        if not ev or (gw == data.next_gw) or (perf.get(gw_s, {}).get("final")):
+            continue
+        if parse_time(ev["deadline_time"]) > datetime.now(timezone.utc):
+            continue
+        try:
+            live = get_live(data.season, gw, cacheable=ev["finished"] and ev["data_checked"])
+        except requests.RequestException:
+            continue
+        if not live:
+            continue
+        total, xi, cap = gw_points(snap, live)
+        top = max(xi, key=lambda p: live.get(p, {}).get("total_points", 0))
+        perf[gw_s] = {
+            "gw": gw, "predicted": snap["predicted"], "actual": total,
+            "final": bool(ev["finished"] and ev["data_checked"]),
+            "captain": snap["names"].get(str(cap), "?"),
+            "captain_pts": live.get(cap, {}).get("total_points", 0) * 2,
+            "top": snap["names"].get(str(top), "?"),
+            "top_pts": live.get(top, {}).get("total_points", 0),
+            "average": ev.get("average_entry_score"),
+        }
+    state["performance"] = sorted(perf.values(), key=lambda p: p["gw"])
 
 
 # ----------------------------------------------------------------------- état
@@ -500,29 +697,69 @@ def save_state(state):
     os.replace(tmp, STATE_FILE)
 
 
+def record_error(message):
+    """Garde les dernières données affichables et note l'échec pour le widget."""
+    state = load_state() or {}
+    state["last_error"] = {"time": datetime.now(timezone.utc).isoformat(),
+                           "message": message[:300]}
+    save_state(state)
+
+
 def player_view(pid, data, role=""):
     p = data.players[pid]
+    rec = data.recent.get(pid, {})
+    games = data.recent_team_games(p["team"])
     return {
         "id": pid, "code": p["code"], "name": p["web_name"],
-        "team": data.teams[p["team"]]["short_name"], "pos": POS_NAME[p["element_type"]],
+        "full_name": "%s %s" % (p["first_name"], p["second_name"]),
+        "team": data.teams[p["team"]]["short_name"], "team_name": data.teams[p["team"]]["name"],
+        "pos": POS_NAME[p["element_type"]],
         "price": p["now_cost"] / 10, "status": p["status"],
         "chance": p["chance_of_playing_next_round"], "news": p["news"],
+        "ownership": float(p["selected_by_percent"] or 0),
+        "total_points": p["total_points"], "form": float(p["form"] or 0),
         "xp": data.xp[pid][0], "xp_next": data.xp[pid][1:HORIZON],
+        "xp_all": data.xp[pid][:HORIZON], "gws": data.gws[:HORIZON],
         "breakdown": data.breakdown[pid], "fixtures": data.fixtures_view(pid),
+        "fixtures_all": data.fixtures_view(pid, HORIZON),
+        "history": rec.get("history", []),
+        "recent_starts": "%d/%d" % (rec.get("starts", 0), games) if games else None,
+        "price_alert": data.price_alert(p),
         "role": role,
     }
 
 
 def new_state(data):
     squad = build_squad(data)
-    return {"version": MODEL_VERSION, "squad": squad,
+    return {"version": MODEL_VERSION, "season": data.season, "squad": squad,
             "purchase": {str(i): data.players[i]["now_cost"] for i in squad},
             "bank": data.budget - squad_cost(squad, data),
             "created_gw": data.next_gw, "last_transfer_gw": data.next_gw,
-            "pending": None, "plan": [], "history": []}
+            "pending": None, "plan": [], "history": [],
+            "snapshots": {}, "performance": []}
+
+
+def _season_guard(state, data):
+    """Nouvelle saison (les identifiants des joueurs changent) ou équipe invalide :
+    on archive l'ancien état et on repart de zéro."""
+    if not state or "squad" not in state:
+        return None
+    old = state.get("season")
+    if old is None:
+        state["season"] = data.season          # état antérieur au suivi de saison
+        old = data.season
+    invalid = any(int(pid) not in data.players for pid in state["squad"])
+    if old != data.season or invalid:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tag = old if old != data.season else old + "-invalide"
+        shutil.copy(STATE_FILE, os.path.join(DATA_DIR, "state-%s.json" % tag))
+        return None
+    return state
 
 
 def update():
+    cfg = load_config()
+    apply_config(cfg)
     data = Data()
     state = load_state()
     now = datetime.now(timezone.utc)
@@ -530,20 +767,28 @@ def update():
     for t in data.teams.values():
         ensure_badge(t["code"])
     matches, table = build_matches(data), build_table(data)
+    state = _season_guard(state, data) if state and "squad" in state else state
 
     if data.next_gw is None:
         state = state or {}
-        state.update({"season_over": True, "updated": now.isoformat(),
+        state.update({"season_over": True, "updated": now.isoformat(), "season": data.season,
                       "matches": matches, "table": table})
+        state.pop("last_error", None)
         save_state(state)
         return state
 
     # Nouveau modèle : on reconstruit l'équipe tant qu'aucun transfert n'a été joué
     if (not state or "squad" not in state
             or (state.get("version") != MODEL_VERSION and not state.get("history"))):
+        keep = {k: state[k] for k in ("snapshots", "performance")
+                if state and state.get("season") == data.season and k in state}
         state = new_state(data)
+        state.update(keep)
     state.setdefault("purchase", {str(i): data.players[i]["now_cost"] for i in state["squad"]})
+    state.setdefault("snapshots", {})
+    state.setdefault("performance", [])
     state["version"] = MODEL_VERSION
+    state.pop("season_over", None)
 
     # Deadline passée : le transfert proposé pour cette journée est validé
     pending = state.get("pending")
@@ -578,6 +823,15 @@ def update():
     order = lambda i: (data.players[i]["element_type"], -data.xp[i][0])
     xi_pts = sum(data.xp[i][0] for i in xi) + data.xp[captain][0]
 
+    # Onze figé pour la prochaine journée (réécrit jusqu'à la deadline)
+    state["snapshots"][str(data.next_gw)] = {
+        "xi": xi, "bench": bench, "captain": captain, "vice": vice,
+        "predicted": round(xi_pts, 1),
+        "pos": {str(i): data.players[i]["element_type"] for i in xi + bench},
+        "names": {str(i): data.players[i]["web_name"] for i in xi + bench},
+    }
+    update_performance(state, data)
+
     for pid in set(squad) | {e["in"] for e in plan if "in" in e}:
         ensure_photo(data.players[pid]["code"])
 
@@ -589,10 +843,81 @@ def update():
         "value": squad_cost(squad, data) / 10,
         "bank": (state["pending"]["bank_after"] if state["pending"] else state["bank"]) / 10,
     }
+    state["season"] = data.season
     state["matches"] = matches
     state["table"] = table
     state["differentials"] = build_differentials(data, set(squad))
+    state["config"] = cfg
     state["updated"] = now.isoformat()
+    state.pop("last_error", None)
     save_state(state)
     return state
 
+
+# ------------------------------------------------------------- notifications
+def _load_notified():
+    try:
+        with open(NOTIFY_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def send_notification(title, body):
+    icon = os.path.join(HERE, "icon.svg")
+    try:
+        subprocess.run(["notify-send", "-a", "FPL Widget", "-i", icon, title, body],
+                       check=False, timeout=10)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def notify_due(state=None, cfg=None):
+    """Envoie les alertes dues (une seule fois chacune) : deadline proche et
+    baisse de prix probable cette nuit pour un joueur de l'équipe."""
+    state = state or load_state()
+    cfg = cfg or load_config()
+    if not state or "view" not in state:
+        return
+    sent = _load_notified()
+    changed = False
+    v = state["view"]
+    now = datetime.now(timezone.utc)
+
+    if cfg["notifications"] and v.get("deadline"):
+        left = (parse_time(v["deadline"]) - now).total_seconds()
+        key = "deadline-%s-%d" % (state.get("season", ""), v["gw"])
+        if 0 < left <= cfg["notify_hours"] * 3600 and key not in sent:
+            h, m = divmod(int(left // 60), 60)
+            t = state.get("pending")
+            transfer = ("Transfert conseillé : %s → %s" % (t["out_name"], t["in_name"])
+                        if t else "Aucun transfert conseillé")
+            cap = next((p["name"] for p in v["xi"] if p.get("role") == "C"), "?")
+            vice = next((p["name"] for p in v["xi"] if p.get("role") == "V"), "?")
+            if send_notification("FPL · GW%d : deadline dans %dh%02d" % (v["gw"], h, m),
+                                 "%s\nCapitaine : %s · Vice : %s" % (transfer, cap, vice)):
+                sent[key] = now.isoformat()
+                changed = True
+
+    if cfg["price_alerts"]:
+        falls = []
+        for p in v["xi"] + v["bench"]:
+            a = p.get("price_alert")
+            if a and a["dir"] == "down" and a["offset"] == 0:
+                key = "price-%s-%s" % (p["id"], a.get("date"))
+                if key not in sent:
+                    falls.append((key, p))
+        if falls and send_notification(
+                "FPL · baisse de prix probable cette nuit",
+                "\n".join("%s (%s) : %.1f M → %.1f M" % (p["name"], p["team"], p["price"],
+                                                          p["price"] - 0.1)
+                          for _k, p in falls)):
+            for key, _p in falls:
+                sent[key] = now.isoformat()
+            changed = True
+
+    if changed:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(NOTIFY_FILE, "w") as f:
+            json.dump(sent, f, indent=1)
