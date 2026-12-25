@@ -36,8 +36,8 @@ récent et systemd.
 
 ```bash
 sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-requests
-git clone https://github.com/<compte>/fpl-widget.git
-cd fpl-widget
+git clone https://github.com/hamzataougar/fpl_widget.git
+cd fpl_widget
 ./install.sh                  # ou ./install.sh --no-autostart
 ```
 
