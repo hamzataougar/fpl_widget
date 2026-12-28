@@ -164,5 +164,33 @@ class TestPriceAlert(unittest.TestCase):
         self.assertIsNone(core.Data.price_alert(d, p))
 
 
+class TestForcedTransfer(unittest.TestCase):
+    """Un joueur indisponible n'est remplacé que si le remplaçant rapporte quelque chose."""
+
+    def data(self, xp_in):
+        d = core.Data.__new__(core.Data)
+        shape = [1, 1] + [2] * 5 + [3] * 5 + [4] * 3
+        d.players = {i: {"id": i, "element_type": pos, "team": i, "now_cost": 50,
+                         "can_select": True, "status": "a", "web_name": str(i), "code": i}
+                     for i, pos in enumerate(shape, 1)}
+        d.players[99] = {"id": 99, "element_type": 1, "team": 99, "now_cost": 40,
+                         "can_select": True, "status": "a", "web_name": "99", "code": 99}
+        d.gws = [1, 2, 3]
+        d.max_club, d.sell_fee = 3, 0.5
+        d.xp = {i: [4.0] * 3 for i in d.players}
+        d.xp[2] = [0.0] * 3           # gardien remplaçant indisponible
+        d.xp[99] = [xp_in] * 3        # candidat de remplacement
+        return d
+
+    def test_no_zero_gain_swap(self):
+        d = self.data(0.0)
+        self.assertIsNone(core.best_transfer(list(range(1, 16)), {}, 0, d))
+
+    def test_useful_forced_swap(self):
+        d = self.data(4.0)
+        t = core.best_transfer(list(range(1, 16)), {}, 0, d)
+        self.assertEqual((t["out"], t["in"], t["forced"]), (2, 99, True))
+
+
 if __name__ == "__main__":
     unittest.main()

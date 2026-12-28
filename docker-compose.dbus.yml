@@ -1,0 +1,30 @@
+# Option : notifications de bureau et instance unique du widget.
+#
+#   FPL_UID=$(id -u) FPL_GID=$(id -g) \
+#     docker compose -f docker-compose.yml -f docker-compose.dbus.yml up -d --build
+#
+# Ces deux fonctions passent par le bus D-Bus de la session de l'hôte. Le profil
+# AppArmor par défaut de Docker bloque ce bus : il est donc levé ici pour ces deux
+# conteneurs. Le reste de l'isolation est conservé (utilisateur non root, aucune
+# capability, système de fichiers en lecture seule, no-new-privileges).
+x-dbus: &dbus
+  security_opt:
+    - no-new-privileges:true
+    - apparmor:unconfined
+  environment:
+    DBUS_SESSION_BUS_ADDRESS: unix:path=/run/host/bus
+
+services:
+  updater:
+    <<: *dbus
+    volumes:
+      - ${XDG_RUNTIME_DIR:-/run/user/1000}/bus:/run/host/bus
+
+  widget:
+    <<: *dbus
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      XAUTHORITY: /run/host/Xauthority
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/run/host/bus
+    volumes:
+      - ${XDG_RUNTIME_DIR:-/run/user/1000}/bus:/run/host/bus

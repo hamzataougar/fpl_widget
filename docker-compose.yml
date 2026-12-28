@@ -1,0 +1,62 @@
+# FPL Widget dans Docker (hôte Linux avec un serveur X11 ou XWayland)
+#
+#   FPL_UID=$(id -u) FPL_GID=$(id -g) docker compose up -d --build
+#
+# Les données (équipe, suivi, cache, réglages) sont dans des volumes nommés.
+# Notifications : ajouter -f docker-compose.dbus.yml (voir ce fichier).
+name: fpl-widget
+
+x-common: &common
+  build:
+    context: .
+    args:
+      UID: ${FPL_UID:-1000}
+      GID: ${FPL_GID:-1000}
+  image: fpl-widget:latest
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+x-volumes: &volumes
+  - fpl-data:/home/fpl/.local/share/fpl-widget
+  - fpl-cache:/home/fpl/.cache
+  - fpl-config:/home/fpl/.config/fpl-widget
+
+services:
+  updater:
+    <<: *common
+    command: ["python3", "/app/docker/updater.py"]
+    volumes: *volumes
+    healthcheck:
+      test: ["CMD", "python3", "/app/docker/updater.py", "--check"]
+      interval: 5m
+      timeout: 20s
+      start_period: 2m
+      retries: 2
+
+  widget:
+    <<: *common
+    command: ["python3", "/app/widget.py"]
+    depends_on:
+      - updater
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      XAUTHORITY: /run/host/Xauthority
+    volumes:
+      - fpl-data:/home/fpl/.local/share/fpl-widget
+      - fpl-cache:/home/fpl/.cache
+      - fpl-config:/home/fpl/.config/fpl-widget
+      # écran X11 de l'hôte
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ${XAUTHORITY:-/run/user/1000/gdm/Xauthority}:/run/host/Xauthority:ro
+
+volumes:
+  fpl-data:
+  fpl-cache:
+  fpl-config:

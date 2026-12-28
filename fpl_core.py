@@ -37,6 +37,7 @@ POS_KEY = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}  # clés du barème FPL
 DC_THRESHOLD = {2: 10, 3: 12, 4: 12}               # contributions défensives (règle FPL)
 PLAN_STEPS = 4                                     # transferts planifiés affichés
 MIN_GAIN = 0.5                                     # gain minimal (xPts pondérés)
+MIN_FORCED_GAIN = 0.1                              # gain minimal d'un transfert forcé
 HOME_ADV = 1.10
 AWAY_PEN = 0.92
 RECENT_GWS = 5                                     # journées pour la forme de titularisation
@@ -470,7 +471,9 @@ def best_transfer(squad, purchase, bank, data, start=0):
             gain = objective(new, data, start) - base
             if best is None or (forced, gain) > best[0]:
                 best = ((forced, gain), out, inn, gain, budget - data.players[inn]["now_cost"])
-    if best and (best[0][0] or best[3] >= MIN_GAIN):
+    # Transfert forcé (joueur indisponible) : seulement s'il rapporte vraiment
+    # quelque chose, sinon le plan ferait des allers-retours à gain nul.
+    if best and ((best[0][0] and best[3] >= MIN_FORCED_GAIN) or best[3] >= MIN_GAIN):
         _k, out, inn, gain, new_bank = best
         return {"out": out, "in": inn, "gain": round(gain, 2), "bank_after": new_bank,
                 "forced": best[0][0]}
@@ -866,9 +869,9 @@ def _load_notified():
 def send_notification(title, body):
     icon = os.path.join(HERE, "icon.svg")
     try:
-        subprocess.run(["notify-send", "-a", "FPL Widget", "-i", icon, title, body],
-                       check=False, timeout=10)
-        return True
+        r = subprocess.run(["notify-send", "-a", "FPL Widget", "-i", icon, title, body],
+                           check=False, timeout=10, capture_output=True)
+        return r.returncode == 0          # échec (pas de bus D-Bus…) : on réessaiera
     except (OSError, subprocess.SubprocessError):
         return False
 

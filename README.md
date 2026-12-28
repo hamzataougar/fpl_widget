@@ -62,6 +62,44 @@ L'installeur ne demande pas de droits root. Il installe, pour ton utilisateur se
 les polices Barlow, un timer systemd de mise à jour, un raccourci dans le menu des
 applications et, sauf avec `--no-autostart`, le lancement à l'ouverture de session.
 
+## Avec Docker
+
+Alternative à `install.sh` : rien n'est installé sur la machine à part Docker. L'image
+(Debian slim, environ 270 Mo) tourne avec un utilisateur non root, sans capability, avec
+un système de fichiers en lecture seule. Deux services partagent la même image :
+
+| Service | Rôle |
+|---|---|
+| `updater` | Mise à jour toutes les `update_hours` heures (remplace le timer systemd), alertes, healthcheck |
+| `widget` | Interface GTK, affichée sur l'écran X11 de l'hôte |
+
+```bash
+xhost +SI:localuser:$(whoami)      # seulement si l'affichage est refusé
+FPL_UID=$(id -u) FPL_GID=$(id -g) docker compose up -d --build
+```
+
+**Notifications et instance unique** : elles passent par le bus D-Bus de ta session, que
+le profil AppArmor par défaut de Docker bloque. Pour les activer, ajoute le fichier
+d'option, qui lève AppArmor pour ces deux conteneurs (le reste de l'isolation est
+conservé) :
+
+```bash
+FPL_UID=$(id -u) FPL_GID=$(id -g) \
+  docker compose -f docker-compose.yml -f docker-compose.dbus.yml up -d --build
+```
+
+| Action | Commande |
+|---|---|
+| Logs | `docker compose logs -f updater` |
+| Mise à jour immédiate | `docker compose exec updater python3 /app/update.py` |
+| Arrêter / relancer | `docker compose stop` / `docker compose start` |
+| Tout supprimer (données comprises) | `docker compose down -v` |
+
+Les données sont dans les volumes `fpl-data`, `fpl-cache` et `fpl-config`. Le service
+`widget` redémarre seul après un reboot (`restart: unless-stopped`) dès que la session
+graphique est ouverte. N'utilise pas Docker et `install.sh` en même temps : chacun a sa
+propre équipe et ses propres alertes.
+
 ## Utilisation
 
 | Action | Comment |
@@ -132,6 +170,10 @@ fpl_core.py     moteur : données FPL, xPts, optimisation, transferts, matchs, c
 update.py       mise à jour (lancée par le timer ou le bouton ⟳)
 widget.py       interface GTK3
 install.sh      installation pour l'utilisateur courant
+Dockerfile      image Docker (multi-étapes, utilisateur non root)
+docker-compose.yml       services updater + widget, volumes nommés
+docker-compose.dbus.yml  option : notifications et instance unique
+docker/updater.py        boucle de mise à jour pour Docker (remplace le timer)
 uninstall.sh    désinstallation (--purge supprime aussi les données)
 tests/          tests du moteur, sans réseau
 ```

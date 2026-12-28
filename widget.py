@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -1540,11 +1541,24 @@ class FplWidget(Gtk.ApplicationWindow):
             self.move(geo.x + geo.width - WIDTH - 60, geo.y + 40)
 
 
+def session_bus_available():
+    """Le bus D-Bus de session peut être absent ou bloqué (ex. Docker + AppArmor)."""
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        return True
+    except GLib.Error:
+        return False
+
+
 class FplApp(Gtk.Application):
-    """Instance unique : relancer l'app ramène le widget au premier plan."""
+    """Instance unique : relancer l'app ramène le widget au premier plan.
+    Sans bus D-Bus de session, l'unicité est impossible : l'app tourne alors seule."""
 
     def __init__(self):
-        super().__init__(application_id="net.fplwidget.Widget")
+        flags = Gio.ApplicationFlags.FLAGS_NONE
+        if not session_bus_available():
+            flags = Gio.ApplicationFlags.NON_UNIQUE
+        super().__init__(application_id="net.fplwidget.Widget", flags=flags)
         self.win = None
 
     def do_activate(self):
@@ -1560,7 +1574,11 @@ def main():
     GLib.set_prgname("fpl-widget")
     Gdk.set_program_class("fpl-widget")
     GLib.set_application_name("FPL Widget")
-    FplApp().run(sys.argv)
+    app = FplApp()
+    # Arrêt propre sur SIGTERM/SIGINT (indispensable en PID 1 dans un conteneur)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda *_: (app.quit(), False)[1])
+    app.run(sys.argv)
 
 
 if __name__ == "__main__":
