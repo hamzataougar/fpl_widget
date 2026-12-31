@@ -11,3 +11,7 @@ uninstall.sh
 Dockerfile
 docker-compose.yml
 .dockerignore
+dist/
+packaging/
+.github/
+setup.cfg
