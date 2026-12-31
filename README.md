@@ -54,6 +54,23 @@ et propose **un seul transfert par journée**, en tenant compte des journées su
 Prérequis : Linux avec GNOME (testé sous Ubuntu 20.04, session X11), Python 3.8 ou plus
 récent et systemd.
 
+### Paquet .deb (le plus simple)
+
+Télécharge `fpl-widget_<version>_all.deb` depuis la
+[dernière release](https://github.com/hamzataougar/fpl_widget/releases/latest), puis :
+
+```bash
+sudo apt install ./fpl-widget_*_all.deb
+```
+
+Le paquet installe ses dépendances, les polices, le raccourci du menu et le timer de mise
+à jour (activé pour tous les utilisateurs à leur prochaine connexion, ou tout de suite
+avec `systemctl --user start fpl-widget-update.timer`). Désinstallation :
+`sudo apt remove fpl-widget`. Pour construire le paquet soi-même :
+`packaging/build-deb.sh`.
+
+### Depuis les sources
+
 ```bash
 sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-requests
 git clone https://github.com/hamzataougar/fpl_widget.git
@@ -208,12 +225,15 @@ widget.py       point d'entrée de l'interface GTK3
 fplw/           interface : window.py (fenêtre), drawing.py (avatars, graphiques,
                 terrain), common.py, theme.py + style.css, views/ (un module par onglet)
 install.sh      installation pour l'utilisateur courant
+packaging/      construction du paquet .deb (build-deb.sh)
+CHANGELOG.md    historique des versions
 Dockerfile      image Docker (multi-étapes, utilisateur non root)
 docker-compose.yml       services updater + widget, volumes nommés
 docker-compose.dbus.yml  option : notifications et instance unique
 docker/updater.py        boucle de mise à jour pour Docker (remplace le timer)
 uninstall.sh    désinstallation (--purge supprime aussi les données)
-tests/          tests hors ligne (moteur, API enregistrée, interface)
+tests/          tests hors ligne (moteur, API enregistrée, interface, thème)
+.github/        CI (ci.yml)
 ```
 
 Données locales : `~/.local/share/fpl-widget/` (équipe, suivi, position),
@@ -235,8 +255,9 @@ anonymisée).
   erreurs, réglages, notifications, alertes de prix ;
 - `test_api.py` : calcul des xPts, équipe conforme aux règles FPL, transferts, onglet
   Managers (les points recalculés doivent égaler le total officiel), mise à jour complète ;
-- `test_widget.py` : chaque onglet de l'interface se construit sans erreur (ignoré sans
-  affichage ; `xvfb-run` le permet sur un serveur).
+- `test_widget.py` : chaque onglet de l'interface se construit sans erreur, raccourcis
+  clavier (ignoré sans affichage ; `xvfb-run` le permet sur un serveur) ;
+- `test_theme.py` : contraste des couleurs de texte (WCAG AA), taille du texte.
 
 Chaque push sur `main` et chaque pull request passent par GitHub Actions
 (`.github/workflows/ci.yml`) : flake8, les tests sous Ubuntu avec un affichage virtuel

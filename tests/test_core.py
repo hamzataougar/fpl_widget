@@ -263,3 +263,24 @@ class TestFetchRetries(unittest.TestCase):
             with self.assertRaises(requests.HTTPError):
                 core.fetch("bootstrap-static/")
         self.assertEqual(get.call_count, 3)
+
+
+class TestWriteTimer(TempDirs):
+    def test_copies_system_timer_installed_by_the_deb(self):
+        system = os.path.join(self.tmp.name, "system.timer")
+        user = os.path.join(self.tmp.name, "user", "fpl-widget-update.timer")
+        with open(system, "w") as f:
+            f.write("[Timer]\nOnCalendar=*-*-* 00/2:00:00\nPersistent=true\n")
+        with mock.patch.multiple(core, TIMER_FILE=user, SYSTEM_TIMER_FILE=system), \
+                mock.patch.object(core.subprocess, "run") as run:
+            self.assertTrue(core.write_timer(6))
+        with open(user) as f:
+            self.assertIn("OnCalendar=*-*-* 00/6:00:00", f.read())
+        with open(system) as f:
+            self.assertIn("00/2:00:00", f.read())          # le fichier système est intact
+        self.assertEqual(run.call_count, 2)
+
+    def test_no_timer_at_all(self):
+        with mock.patch.multiple(core, TIMER_FILE="/nonexistent/a",
+                                 SYSTEM_TIMER_FILE="/nonexistent/b"):
+            self.assertFalse(core.write_timer(6))

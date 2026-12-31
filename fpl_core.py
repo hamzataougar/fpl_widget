@@ -23,6 +23,7 @@ NOTIFY_FILE = os.path.join(DATA_DIR, "notified.json")
 CONFIG_DIR = os.path.expanduser("~/.config/fpl-widget")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
 TIMER_FILE = os.path.expanduser("~/.config/systemd/user/fpl-widget-update.timer")
+SYSTEM_TIMER_FILE = "/usr/lib/systemd/user/fpl-widget-update.timer"      # paquet .deb
 CACHE_DIR = os.path.expanduser("~/.cache/fpl-widget")
 PHOTO_DIR = os.path.join(CACHE_DIR, "photos")
 BADGE_DIR = os.path.join(CACHE_DIR, "badges")
@@ -105,9 +106,13 @@ def apply_config(cfg):
 
 
 def write_timer(hours):
-    """Réécrit la fréquence du timer systemd et le recharge."""
+    """Réécrit la fréquence du timer systemd et le recharge. Installé par le paquet
+    .deb, le timer est dans /usr/lib : une copie utilisateur le remplace alors."""
     if not os.path.exists(TIMER_FILE):
-        return False
+        if not os.path.exists(SYSTEM_TIMER_FILE):
+            return False
+        os.makedirs(os.path.dirname(TIMER_FILE), exist_ok=True)
+        shutil.copy(SYSTEM_TIMER_FILE, TIMER_FILE)
     with open(TIMER_FILE) as f:
         lines = f.read().splitlines()
     lines = ["OnCalendar=*-*-* 00/%d:00:00" % hours if line.startswith("OnCalendar=") else line
