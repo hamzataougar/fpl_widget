@@ -233,7 +233,7 @@ docker-compose.dbus.yml  option : notifications et instance unique
 docker/updater.py        boucle de mise à jour pour Docker (remplace le timer)
 uninstall.sh    désinstallation (--purge supprime aussi les données)
 tests/          tests hors ligne (moteur, API enregistrée, interface, thème)
-.github/        CI (ci.yml)
+.github/        CI (ci.yml) et publication des releases (release.yml)
 ```
 
 Données locales : `~/.local/share/fpl-widget/` (équipe, suivi, position),
@@ -258,6 +258,10 @@ anonymisée).
 - `test_widget.py` : chaque onglet de l'interface se construit sans erreur, raccourcis
   clavier (ignoré sans affichage ; `xvfb-run` le permet sur un serveur) ;
 - `test_theme.py` : contraste des couleurs de texte (WCAG AA), taille du texte.
+
+Publier une version : mettre à jour `__version__` (fpl_core.py) et `CHANGELOG.md`, puis
+pousser l'étiquette `vX.Y.Z` ; `release.yml` lance les tests, construit le `.deb` et crée
+la release GitHub avec les notes du CHANGELOG.
 
 Chaque push sur `main` et chaque pull request passent par GitHub Actions
 (`.github/workflows/ci.yml`) : flake8, les tests sous Ubuntu avec un affichage virtuel
