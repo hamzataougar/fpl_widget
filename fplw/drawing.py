@@ -232,7 +232,10 @@ class PerfChart(Gtk.DrawingArea):
         n = max(len(self.perf), 1)
         slot = W / n
         bw = min(30, slot * 0.55)
-        y = lambda v: H - bottom - (H - top - bottom) * v / vmax
+
+        def y(v):
+            return H - bottom - (H - top - bottom) * v / vmax
+
         for i, p in enumerate(self.perf):
             cx = slot * i + slot / 2
             good = p["actual"] >= p["predicted"]

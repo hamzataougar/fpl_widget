@@ -19,6 +19,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fplw.window import FplWidget  # noqa: E402
 
+
 def session_bus_available():
     """Le bus D-Bus de session peut être absent ou bloqué (ex. Docker + AppArmor)."""
     try:

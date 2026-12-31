@@ -140,7 +140,8 @@ class TestEntry(ApiTestCase):
         v = core.fetch_entry_view(self.data, ENTRY)
         t = v.get("suggestion")
         if t:
-            self.assertLessEqual(t["in_price"], v["bank"] + self.data.players[t["out"]]["now_cost"] / 10)
+            budget = v["bank"] + self.data.players[t["out"]]["now_cost"] / 10
+            self.assertLessEqual(t["in_price"], budget)
 
     def test_unknown_entry_raises(self):
         with self.assertRaises(core.EntryNotFound):

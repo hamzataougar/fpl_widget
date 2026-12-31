@@ -59,7 +59,7 @@ def main():
         else:
             try:
                 fpl_core.notify_due()
-            except Exception as exc:  # noqa: BLE001 - une alerte ratée ne doit pas arrêter le service
+            except Exception as exc:  # noqa: BLE001 - une alerte ratée n'arrête pas le service
                 log("alerte non envoyée : %s" % exc)
         time.sleep(60)
 

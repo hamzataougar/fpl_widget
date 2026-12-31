@@ -98,8 +98,8 @@ def write_timer(hours):
         return False
     with open(TIMER_FILE) as f:
         lines = f.read().splitlines()
-    lines = ["OnCalendar=*-*-* 00/%d:00:00" % hours if l.startswith("OnCalendar=") else l
-             for l in lines]
+    lines = ["OnCalendar=*-*-* 00/%d:00:00" % hours if line.startswith("OnCalendar=") else line
+             for line in lines]
     with open(TIMER_FILE, "w") as f:
         f.write("\n".join(lines) + "\n")
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
@@ -438,7 +438,8 @@ class Data:
 # ------------------------------------------------------------------ sélection
 def best_xi(ids, data, gi=0):
     """Meilleur onze pour la journée d'indice gi : 1 GK, >=3 DEF, >=2 MID, >=1 FWD."""
-    xp = lambda i: data.xp[i][gi]
+    def xp(i):
+        return data.xp[i][gi]
     by_pos = {k: sorted((i for i in ids if data.players[i]["element_type"] == k),
                         key=lambda i: -xp(i)) for k in SQUAD_SHAPE}
     xi = [by_pos[1][0]] + by_pos[2][:3] + by_pos[3][:2] + by_pos[4][:1]
@@ -1037,8 +1038,12 @@ def update():
     xi, bench = best_xi(squad, data, 0)
     ranked = sorted(xi, key=lambda i: -data.xp[i][0])
     captain, vice = ranked[0], ranked[1]
-    role = lambda i: "C" if i == captain else "V" if i == vice else ""
-    order = lambda i: (data.players[i]["element_type"], -data.xp[i][0])
+
+    def role(i):
+        return "C" if i == captain else "V" if i == vice else ""
+
+    def order(i):
+        return (data.players[i]["element_type"], -data.xp[i][0])
     xi_pts = sum(data.xp[i][0] for i in xi) + data.xp[captain][0]
 
     # Onze figé pour la prochaine journée (réécrit jusqu'à la deadline)
@@ -1129,8 +1134,8 @@ def notify_due(state=None, cfg=None):
                     falls.append((key, p))
         if falls and send_notification(
                 "FPL · baisse de prix probable cette nuit",
-                "\n".join("%s (%s) : %.1f M → %.1f M" % (p["name"], p["team"], p["price"],
-                                                          p["price"] - 0.1)
+                "\n".join("%s (%s) : %.1f M → %.1f M"
+                          % (p["name"], p["team"], p["price"], p["price"] - 0.1)
                           for _k, p in falls)):
             for key, _p in falls:
                 sent[key] = now.isoformat()

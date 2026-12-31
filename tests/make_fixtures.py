@@ -43,7 +43,8 @@ def main():
             keep.update(p["id"] for p in sorted(
                 (p for p in played if p["element_type"] == pos),
                 key=lambda p: -p["total_points"])[:2])
-        keep.update(p["id"] for p in sorted(played, key=lambda p: -p["total_points"])[:PER_CLUB_TOP])
+        best = sorted(played, key=lambda p: -p["total_points"])
+        keep.update(p["id"] for p in best[:PER_CLUB_TOP])
         keep.update(p["id"] for p in sorted(played, key=lambda p: p["now_cost"])[:PER_CLUB_CHEAP])
     bs["elements"] = [p for p in bs["elements"] if p["id"] in keep]
     for k in ("element_stats", "chips", "phases", "total_players_details"):

@@ -85,7 +85,6 @@ class ManagersView:
         return box
 
     @staticmethod
-
     def num(n):
         return "{:,}".format(n).replace(",", " ") if isinstance(n, int) else "–"
 

@@ -32,7 +32,6 @@ class MatchesView:
         return box
 
     @staticmethod
-
     def day_label(kickoff):
         if not kickoff:
             return "DATE À CONFIRMER"
