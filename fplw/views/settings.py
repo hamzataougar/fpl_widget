@@ -59,6 +59,14 @@ class SettingsView:
         price = Gtk.Switch()
         price.set_active(cfg["price_alerts"])
         add("Alertes de prix", "Baisse probable cette nuit d'un joueur de l'équipe", price)
+        size = Gtk.ComboBoxText()
+        for pct, name in zip(fpl_core.TEXT_SCALES, ("normale", "grande", "très grande")):
+            size.append(str(pct), "%s (%d %%)" % (name, pct))
+        size.set_active_id(str(cfg["text_scale"]))
+        add("Taille du texte", "Le widget s'élargit en proportion", size)
+        contrast = Gtk.Switch()
+        contrast.set_active(cfg["high_contrast"])
+        add("Contraste renforcé", "Textes secondaires plus clairs", contrast)
         box.pack_start(g, False, False, 4)
 
         def save(*_):
@@ -66,8 +74,13 @@ class SettingsView:
                        diff_max_ownership=round(diff.get_value(), 1),
                        update_hours=int(freq.get_active_id() or cfg["update_hours"]),
                        notifications=notif.get_active(), notify_hours=int(before.get_value()),
-                       price_alerts=price.get_active())
+                       price_alerts=price.get_active(),
+                       text_scale=int(size.get_active_id() or cfg["text_scale"]),
+                       high_contrast=contrast.get_active())
             fpl_core.save_config(new)
+            if (new["text_scale"], new["high_contrast"]) != (cfg["text_scale"],
+                                                             cfg["high_contrast"]):
+                self.apply_theme(new)
             if new["update_hours"] != cfg["update_hours"]:
                 fpl_core.write_timer(new["update_hours"])
             self.settings_open = False
@@ -94,4 +107,6 @@ class SettingsView:
                            "legend"), False, False, 0)
         box.pack_start(lbl("Journal : ~/.local/share/fpl-widget/logs/ (update.log, widget.log)",
                            "legend"), False, False, 0)
+        box.pack_start(lbl("Clavier : Alt+1…6 onglets · Échap retour · F5 mise à jour · "
+                           "Ctrl+, réglages", "legend"), False, False, 0)
         return box

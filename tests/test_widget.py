@@ -96,6 +96,31 @@ class TestWidget(unittest.TestCase):
         self.assertTrue(any("ID numérique" in t for t in labels(self.win.card)))
         self.win.entry_error = None
 
+    def key(self, name, mods=0):
+        from types import SimpleNamespace
+        from gi.repository import Gdk
+        return self.win.on_key(None, SimpleNamespace(keyval=Gdk.keyval_from_name(name),
+                                                     state=mods))
+
+    def test_keyboard_shortcuts(self):
+        from gi.repository import Gdk
+        alt = Gdk.ModifierType.MOD1_MASK
+        self.assertTrue(self.key("3", alt))
+        self.assertEqual(self.win.ui["tab"], "table")
+        self.assertTrue(self.key("6", alt))
+        self.assertEqual(self.win.ui["tab"], "managers")
+        self.win.settings_open = True
+        self.assertTrue(self.key("Escape"))
+        self.assertFalse(self.win.settings_open)
+        self.assertFalse(self.key("3"))              # sans Alt : un chiffre se tape
+
+    def test_text_scale_widens_the_widget(self):
+        cfg = dict(core.DEFAULT_CONFIG, text_scale=130, high_contrast=True)
+        self.win.apply_theme(cfg)
+        self.assertEqual(self.win.width, 494)
+        self.win.apply_theme(dict(core.DEFAULT_CONFIG))
+        self.assertEqual(self.win.width, 380)
+
     def test_player_card_and_settings(self):
         state = core.load_state()
         self.win.detail = state["view"]["xi"][0]

@@ -173,6 +173,16 @@ Bouton ⚙ ou fichier `~/.config/fpl-widget/config.json` :
 | `notifications` | true | Alerte avant la deadline |
 | `notify_hours` | 2 | Combien d'heures avant la deadline |
 | `price_alerts` | true | Alerte de baisse de prix probable cette nuit |
+| `text_scale` | 100 | Taille du texte en % (100, 115 ou 130) ; le widget s'élargit en proportion |
+| `high_contrast` | false | Textes secondaires plus clairs |
+
+### Accessibilité
+
+- Tous les textes atteignent un contraste d'au moins 4,5:1 (niveau WCAG AA) sur le fond
+  du widget ; un test le vérifie à chaque modification de la feuille de style.
+- Clavier : **Alt+1…6** change d'onglet, **Échap** ferme la fiche ou les réglages,
+  **F5** (ou Ctrl+R) lance une mise à jour, **Ctrl+,** ouvre les réglages,
+  **Tab / Maj+Tab** parcourent les boutons (focus visible).
 
 ## Limites
 

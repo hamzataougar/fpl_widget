@@ -12,6 +12,7 @@ from .common import (HERE, DATA_DIR, STATE_FILE, POS_FILE, WIDTH, lbl, deadline_
                      save_ui, ago)
 from .drawing import _PIX_CACHE
 from .theme import load_css
+
 from .views.team import TeamView
 from .views.matches import MatchesView
 from .views.diffs import DiffsView
@@ -20,6 +21,9 @@ from .views.player import PlayerView
 from .views.perf import PerfView
 from .views.managers import ManagersView
 from .views.settings import SettingsView
+
+TABS = (("team", "ÉQUIPE"), ("matches", "MATCHS"), ("table", "CLASSEMENT"),
+        ("diffs", "DIFFS"), ("perf", "SUIVI"), ("managers", "MANAGERS"))
 
 
 class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfView,
@@ -39,7 +43,8 @@ class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfVie
             self.set_visual(visual)
         self.set_app_paintable(True)
 
-        load_css(screen)
+        self.css = None
+        self.apply_theme(fpl_core.load_config())
 
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect("button-press-event", self.on_press)
@@ -54,8 +59,9 @@ class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfVie
 
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.card.get_style_context().add_class("card")
-        self.card.set_size_request(WIDTH, -1)
+        self.card.set_size_request(self.width, -1)
         self.add(self.card)
+        self.connect("key-press-event", self.on_key)
 
         self.ui = load_ui()
         self.updating = False
@@ -189,20 +195,52 @@ class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfVie
         bar = Gtk.Box(spacing=2, homogeneous=True)
         bar.get_style_context().add_class("tabs")
         current = self.ui.get("tab", "team")
-        tips = {"diffs": "Différentiels : joueurs peu sélectionnés à forts xPts",
+        tips = {"team": "Équipe d'inspiration et plan de transferts",
+                "matches": "Résultats et prochains matchs",
+                "table": "Classement de Premier League",
+                "diffs": "Différentiels : joueurs peu sélectionnés à forts xPts",
                 "perf": "Suivi : points réels de l'équipe contre xPts prévus",
                 "managers": "Voir l'équipe d'un autre manager FPL à partir de son ID"}
         overlay = self.detail is not None or self.settings_open
-        for key, text in (("team", "ÉQUIPE"), ("matches", "MATCHS"), ("table", "CLASSEMENT"),
-                          ("diffs", "DIFFS"), ("perf", "SUIVI"), ("managers", "MANAGERS")):
+        for n, (key, text) in enumerate(TABS, 1):
             b = Gtk.Button(label=text)
-            if key in tips:
-                b.set_tooltip_text(tips[key])
+            b.set_tooltip_text("%s  (Alt+%d)" % (tips[key], n))
             if key == current and not overlay:
                 b.get_style_context().add_class("active")
             b.connect("clicked", self.on_tab, key)
             bar.pack_start(b, True, True, 0)
         return bar
+
+    # ----------------------------------------------------------- clavier
+    def on_key(self, _w, ev):
+        """Alt+1…6 : onglets · Échap : retour · F5 ou Ctrl+R : mise à jour ·
+        Ctrl+, : réglages. Tab / Maj+Tab parcourent les boutons."""
+        ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
+        alt = ev.state & Gdk.ModifierType.MOD1_MASK
+        key = Gdk.keyval_name(ev.keyval) or ""
+        if alt and key.isdigit() and 1 <= int(key) <= len(TABS):
+            self.on_tab(None, TABS[int(key) - 1][0])
+            return True
+        if key == "Escape" and (self.detail is not None or self.settings_open):
+            self.on_back()
+            return True
+        if key == "F5" or (ctrl and key.lower() == "r"):
+            self.run_update()
+            return True
+        if ctrl and key == "comma":
+            self.on_settings()
+            return True
+        return False
+
+    # ----------------------------------------------------------- thème
+    def apply_theme(self, cfg):
+        """Taille du texte et contraste ; la largeur suit la taille du texte."""
+        scale = cfg.get("text_scale", 100)
+        self.width = int(WIDTH * scale / 100)
+        self.css = load_css(self.get_screen(), scale, cfg.get("high_contrast", False),
+                            previous=self.css)
+        if getattr(self, "card", None) is not None:
+            self.card.set_size_request(self.width, -1)
 
     def on_tab(self, _b, key):
         self.detail = None
@@ -333,8 +371,8 @@ class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfVie
         try:
             with open(POS_FILE) as f:
                 pos = json.load(f)
-            x = min(max(pos["x"], geo.x), geo.x + geo.width - WIDTH - 40)
+            x = min(max(pos["x"], geo.x), geo.x + geo.width - self.width - 40)
             y = min(max(pos["y"], geo.y), geo.y + geo.height - 200)
             self.move(x, y)
         except (OSError, ValueError, KeyError):
-            self.move(geo.x + geo.width - WIDTH - 60, geo.y + 40)
+            self.move(geo.x + geo.width - self.width - 60, geo.y + 40)

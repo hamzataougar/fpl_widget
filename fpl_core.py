@@ -58,7 +58,10 @@ DEFAULT_CONFIG = {
     "notifications": True,       # alerte avant la deadline
     "notify_hours": 2,           # combien d'heures avant la deadline
     "price_alerts": True,        # alerte baisse de prix d'un joueur de l'équipe
+    "text_scale": 100,           # taille du texte en % (100, 115, 130)
+    "high_contrast": False,      # textes secondaires plus clairs
 }
+TEXT_SCALES = (100, 115, 130)
 
 # Valeurs dérivées des réglages (voir apply_config)
 HORIZON = 5
@@ -79,6 +82,10 @@ def load_config():
     if int(cfg["update_hours"]) not in UPDATE_HOURS_CHOICES:
         cfg["update_hours"] = 2
     cfg["notify_hours"] = int(clamp(int(cfg["notify_hours"]), 1, 24))
+    if int(cfg["text_scale"]) not in TEXT_SCALES:
+        cfg["text_scale"] = 100
+    cfg["text_scale"] = int(cfg["text_scale"])
+    cfg["high_contrast"] = bool(cfg["high_contrast"])
     return cfg
 
 
