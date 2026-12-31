@@ -103,7 +103,8 @@ class SettingsView:
         cancel.connect("clicked", self.on_back)
         btns.pack_end(cancel, False, False, 0)
         box.pack_start(btns, False, False, 8)
-        box.pack_start(lbl("Réglages enregistrés dans ~/.config/fpl-widget/config.json",
+        box.pack_start(lbl("FPL Widget %s · réglages enregistrés dans "
+                           "~/.config/fpl-widget/config.json" % fpl_core.__version__,
                            "legend"), False, False, 0)
         box.pack_start(lbl("Journal : ~/.local/share/fpl-widget/logs/ (update.log, widget.log)",
                            "legend"), False, False, 0)

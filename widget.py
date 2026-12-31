@@ -57,7 +57,7 @@ def log_uncaught(kind, value, tb):
 def main():
     fpl_core.setup_logging("widget")
     sys.excepthook = log_uncaught
-    fpl_core.log.info("démarrage du widget")
+    fpl_core.log.info("démarrage du widget %s", fpl_core.__version__)
     # Nom de classe de la fenêtre = StartupWMClass du raccourci : GNOME relie
     # ainsi la fenêtre à l'icône du dock (comme pour le Terminal)
     GLib.set_prgname("fpl-widget")

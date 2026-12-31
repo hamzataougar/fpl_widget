@@ -98,6 +98,9 @@ def show_calibration():
 
 
 def main():
+    if "--version" in sys.argv:
+        print("FPL Widget %s" % fpl_core.__version__)
+        return
     log = fpl_core.setup_logging("update")
     if "--calibration" in sys.argv:
         show_calibration()

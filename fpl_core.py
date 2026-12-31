@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 import requests
 
+__version__ = "1.0.0"      # voir CHANGELOG.md
 API = "https://fantasy.premierleague.com/api/"
 HEADERS = {"User-Agent": "Mozilla/5.0 (fpl-widget)"}
 HERE = os.path.dirname(os.path.abspath(__file__))
