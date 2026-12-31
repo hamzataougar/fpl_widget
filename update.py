@@ -13,6 +13,8 @@ import fpl_core  # noqa: E402
 
 def describe(exc):
     import requests
+    if isinstance(exc, fpl_core.ApiChanged):
+        return str(exc) + " : une mise à jour du widget est sans doute nécessaire"
     if isinstance(exc, requests.ConnectionError):
         return "API FPL injoignable (pas de connexion ?)"
     if isinstance(exc, requests.Timeout):
@@ -30,7 +32,8 @@ def load_entry(entry_id):
     Écrit entries/ID.json (ou une erreur dans ce même fichier)."""
     try:
         fpl_core.apply_config(fpl_core.load_config())
-        view = fpl_core.fetch_entry_view(fpl_core.Data(), entry_id)
+        # données de la dernière mise à jour si elles ont moins de 2 h
+        view = fpl_core.fetch_entry_view(fpl_core.Data(max_age=2 * 3600), entry_id)
     except fpl_core.EntryNotFound as exc:
         fpl_core.save_entry({"id": entry_id, "error": str(exc)})
         print(exc)

@@ -159,7 +159,10 @@ Bouton ⚙ ou fichier `~/.config/fpl-widget/config.json` :
 ## Limites
 
 - **API non officielle** : l'API FPL n'est pas documentée et peut changer sans préavis.
-  À réserver à un usage personnel et non commercial.
+  Les champs utilisés sont vérifiés à chaque réception : si FPL en renomme un, la
+  bannière l'indique clairement (« L'API FPL a changé de format… ») au lieu d'une erreur
+  obscure, et les dernières données restent affichées. À réserver à un usage personnel
+  et non commercial.
 - **Pas de compositions officielles** : l'API ne les fournit pas. La probabilité de jouer
   vient du statut de blessure et du temps de jeu (saison et 5 dernières journées).
 - **Prix** : les alertes s'appuient sur les projections de variation fournies par l'API ;

@@ -3,8 +3,10 @@
 Les réponses sont dans tests/fixtures/api.json.gz ; pour les renouveler :
 python3 tests/make_fixtures.py
 """
+import json
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -149,6 +151,55 @@ class TestEntry(ApiTestCase):
         core.save_entry(v)
         self.assertEqual(core.load_entry(ENTRY)["name"], v["name"])
         self.assertIsNone(core.load_entry(424242))
+
+
+class TestSchema(unittest.TestCase):
+    def test_recorded_responses_pass(self):
+        core.check_schema("bootstrap-static/", responses()["bootstrap-static/"])
+        core.check_schema("fixtures/", responses()["fixtures/"])
+
+    def test_missing_player_field_is_reported(self):
+        bs = json.loads(json.dumps(responses()["bootstrap-static/"]))
+        del bs["elements"][0]["expected_goals_per_90"]
+        with self.assertRaises(core.ApiChanged) as ctx:
+            core.check_schema("bootstrap-static/", bs)
+        self.assertIn("elements.expected_goals_per_90", str(ctx.exception))
+
+    def test_missing_scoring_rule_is_reported(self):
+        bs = json.loads(json.dumps(responses()["bootstrap-static/"]))
+        del bs["game_config"]["scoring"]["saves"]
+        with self.assertRaisesRegex(core.ApiChanged, "scoring.saves"):
+            core.check_schema("bootstrap-static/", bs)
+
+    def test_renamed_fixture_field_is_reported(self):
+        fx = json.loads(json.dumps(responses()["fixtures/"]))
+        fx[0]["home_team"] = fx[0].pop("team_h")
+        with self.assertRaisesRegex(core.ApiChanged, "team_h"):
+            core.check_schema("fixtures/", fx)
+
+    def test_update_reports_api_change_clearly(self):
+        import update
+        msg = update.describe(core.ApiChanged("L'API FPL a changé de format (x manquant)"))
+        self.assertIn("API FPL a changé", msg)
+
+
+class TestApiCache(unittest.TestCase):
+    def test_recent_copy_is_reused(self):
+        with OfflineAPI():
+            core.fetch_cached("bootstrap-static/", 0)
+            self.assertEqual(core.fetch.call_count, 1)
+            core.fetch_cached("bootstrap-static/", 3600)       # copie récente
+            self.assertEqual(core.fetch.call_count, 1)
+            core.fetch_cached("bootstrap-static/", 0)           # mise à jour : toujours frais
+            self.assertEqual(core.fetch.call_count, 2)
+
+    def test_old_copy_is_refreshed(self):
+        with OfflineAPI():
+            core.fetch_cached("fixtures/", 0)
+            path = os.path.join(core.API_CACHE_DIR, "fixtures.json")
+            os.utime(path, (time.time() - 7200, time.time() - 7200))
+            core.fetch_cached("fixtures/", 3600)
+            self.assertEqual(core.fetch.call_count, 2)
 
 
 class TestUpdate(unittest.TestCase):

@@ -24,6 +24,7 @@ CACHE_DIR = os.path.expanduser("~/.cache/fpl-widget")
 PHOTO_DIR = os.path.join(CACHE_DIR, "photos")
 BADGE_DIR = os.path.join(CACHE_DIR, "badges")
 LIVE_DIR = os.path.join(CACHE_DIR, "live")
+API_CACHE_DIR = os.path.join(CACHE_DIR, "api")
 BADGE_URL = "https://resources.premierleague.com/premierleague/badges/100/t{code}.png"
 PHOTO_URLS = [
     "https://resources.premierleague.com/premierleague25/photos/players/110x140/{code}.png",
@@ -160,11 +161,97 @@ def get_live(season, gw, cacheable):
     return live
 
 
+# ------------------------------------------------------------ format de l'API
+class ApiChanged(Exception):
+    """L'API FPL (non officielle) ne renvoie plus les champs dont le widget a besoin."""
+
+
+# Champs lus sans valeur par défaut, relevés en instrumentant une mise à jour
+# complète : s'il en manque un, mieux vaut un message clair qu'un KeyError.
+SCHEMA = {
+    "bootstrap-static/": {
+        "": ["elements", "teams", "events", "game_config"],
+        "elements": ["id", "code", "web_name", "first_name", "second_name", "team",
+                     "element_type", "now_cost", "status", "chance_of_playing_next_round",
+                     "news", "minutes", "starts", "total_points", "form", "bonus",
+                     "yellow_cards", "red_cards", "selected_by_percent", "expected_goals",
+                     "expected_goals_per_90", "expected_assists_per_90",
+                     "expected_goals_conceded_per_90", "saves_per_90"],
+        "teams": ["id", "code", "name", "short_name"],
+        "events": ["id", "deadline_time", "finished", "data_checked", "is_current", "is_next"],
+        "game_config": ["scoring", "rules", "settings"],
+        "game_config.scoring": ["long_play", "short_play", "goals_scored", "assists",
+                                "clean_sheets", "goals_conceded", "saves",
+                                "defensive_contribution", "bonus", "yellow_cards", "red_cards"],
+    },
+    "fixtures/": {
+        "[]": ["id", "event", "team_h", "team_a", "team_h_difficulty", "team_a_difficulty",
+               "team_h_score", "team_a_score", "finished", "finished_provisional", "started",
+               "kickoff_time", "minutes"],
+    },
+    "picks": {
+        "": ["picks", "entry_history"],
+        "picks": ["element", "position", "multiplier", "is_captain", "is_vice_captain"],
+    },
+}
+
+
+def check_schema(name, payload):
+    """Lève ApiChanged en listant les champs absents (vérifiés sur le premier élément
+    de chaque liste : l'API renvoie des objets homogènes)."""
+    missing = []
+    for where, keys in SCHEMA[name].items():
+        obj = payload
+        if where == "[]":
+            obj = payload[0] if isinstance(payload, list) and payload else None
+        elif where:
+            for part in where.split("."):
+                obj = obj.get(part) if isinstance(obj, dict) else None
+            if isinstance(obj, list):
+                obj = obj[0] if obj else {}
+        if not isinstance(obj, dict):
+            if obj is None and where == "[]" and payload == []:
+                continue                        # calendrier vide (intersaison)
+            missing.append(where or name)
+            continue
+        missing += ["%s.%s" % (where, k) if where not in ("", "[]") else k
+                    for k in keys if k not in obj]
+    if missing:
+        raise ApiChanged("L'API FPL a changé de format (%s : %s manquant%s)" % (
+            name.strip("/"), ", ".join(missing[:5]) + ("…" if len(missing) > 5 else ""),
+            "s" if len(missing) > 1 else ""))
+    return payload
+
+
+def fetch_cached(path, max_age):
+    """fetch() avec une copie sur disque : réutilisée si elle a moins de max_age
+    secondes (0 = toujours télécharger, mais garder la copie pour les suivants)."""
+    cache = os.path.join(API_CACHE_DIR, path.strip("/").replace("/", "_") + ".json")
+    if max_age:
+        try:
+            if time.time() - os.path.getmtime(cache) < max_age:
+                with open(cache) as f:
+                    return json.load(f)
+        except (OSError, ValueError):
+            pass
+    data = fetch(path)
+    try:
+        os.makedirs(API_CACHE_DIR, exist_ok=True)
+        with open(cache + ".tmp", "w") as f:
+            json.dump(data, f)
+        os.replace(cache + ".tmp", cache)
+    except OSError:
+        pass
+    return data
+
+
 # --------------------------------------------------------------------- modèle
 class Data:
-    def __init__(self):
-        bs = fetch("bootstrap-static/")
-        fixtures = fetch("fixtures/")
+    def __init__(self, max_age=0):
+        """max_age > 0 : réutilise les données de moins de max_age secondes déjà
+        téléchargées par la dernière mise à jour (chargement d'une équipe)."""
+        bs = check_schema("bootstrap-static/", fetch_cached("bootstrap-static/", max_age))
+        fixtures = check_schema("fixtures/", fetch_cached("fixtures/", max_age))
         self.scoring = bs["game_config"]["scoring"]
         self.sell_fee = bs["game_config"]["rules"].get("transfers_sell_on_fee", 0.5)
         self.budget = bs["game_config"]["rules"].get("squad_total_spend", 1000)
@@ -712,7 +799,7 @@ def fetch_entry_view(data, entry_id):
     gw = info.get("current_event") or data.current_gw
     if not gw:
         raise EntryNotFound("Cette équipe n'a encore joué aucune journée")
-    picks = fetch("entry/%d/event/%d/picks/" % (entry_id, gw))
+    picks = check_schema("picks", fetch("entry/%d/event/%d/picks/" % (entry_id, gw)))
     ev = data.event.get(gw, {})
     live = get_live(data.season, gw, cacheable=bool(ev.get("finished") and ev.get("data_checked")))
 
