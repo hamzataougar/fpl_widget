@@ -182,7 +182,7 @@ docker-compose.yml       services updater + widget, volumes nommés
 docker-compose.dbus.yml  option : notifications et instance unique
 docker/updater.py        boucle de mise à jour pour Docker (remplace le timer)
 uninstall.sh    désinstallation (--purge supprime aussi les données)
-tests/          tests du moteur, sans réseau
+tests/          tests hors ligne (moteur, API enregistrée, interface)
 ```
 
 Données locales : `~/.local/share/fpl-widget/` (équipe, suivi, position),
@@ -196,8 +196,19 @@ passées). Au changement de saison, l'ancienne équipe est archivée dans
 python3 -m unittest discover -s tests -v
 ```
 
-Ils couvrent le changement de saison, les points réels avec remplacements automatiques,
-les erreurs, les réglages, les notifications et les alertes de prix.
+Aucun accès réseau : les tests s'appuient sur de vraies réponses de l'API enregistrées
+dans `tests/fixtures/api.json.gz` (environ 200 joueurs, 5 journées, une équipe
+anonymisée).
+
+- `test_core.py` : changement de saison, points réels avec remplacements automatiques,
+  erreurs, réglages, notifications, alertes de prix ;
+- `test_api.py` : calcul des xPts, équipe conforme aux règles FPL, transferts, onglet
+  Managers (les points recalculés doivent égaler le total officiel), mise à jour complète ;
+- `test_widget.py` : chaque onglet de l'interface se construit sans erreur (ignoré sans
+  affichage ; `xvfb-run` le permet sur un serveur).
+
+Pour renouveler les réponses enregistrées (nouvelle saison, API modifiée) :
+`python3 tests/make_fixtures.py`.
 
 ## Désinstallation
 

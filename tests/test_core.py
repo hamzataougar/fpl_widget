@@ -1,5 +1,4 @@
 """Tests du moteur (sans réseau) : python3 -m unittest discover -s tests"""
-import json
 import os
 import sys
 import tempfile
