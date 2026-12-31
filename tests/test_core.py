@@ -237,3 +237,29 @@ class TestLogging(TempDirs):
         text = self.read()
         self.assertEqual(text.count("nouvel essai"), 2)
         self.assertIn("échec définitif", text)
+
+
+class TestFetchRetries(unittest.TestCase):
+    def _response(self, status):
+        import requests
+        r = requests.Response()
+        r.status_code = status
+        r.url = core.API + "x/"
+        return r
+
+    def test_client_error_is_not_retried(self):
+        import requests
+        with mock.patch.object(core.requests, "get", return_value=self._response(404)) as get, \
+                mock.patch.object(core.time, "sleep") as sleep:
+            with self.assertRaises(requests.HTTPError):
+                core.fetch("entry/999999999/")
+        self.assertEqual(get.call_count, 1)
+        sleep.assert_not_called()
+
+    def test_server_error_is_retried(self):
+        import requests
+        with mock.patch.object(core.requests, "get", return_value=self._response(503)) as get, \
+                mock.patch.object(core.time, "sleep"):
+            with self.assertRaises(requests.HTTPError):
+                core.fetch("bootstrap-static/")
+        self.assertEqual(get.call_count, 3)

@@ -139,6 +139,9 @@ def fetch(path):
             r.raise_for_status()
             return r.json()
         except requests.RequestException as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status is not None and 400 <= status < 500:
+                raise                       # 404 (ID inconnu)… : réessayer ne changera rien
             if attempt == 2:
                 log.error("API %s : échec définitif (%s)", path, exc)
                 raise
