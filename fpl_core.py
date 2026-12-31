@@ -683,6 +683,134 @@ def update_performance(state, data):
     state["performance"] = sorted(perf.values(), key=lambda p: p["gw"])
 
 
+# ------------------------------------------------------- équipes de managers
+ENTRIES_DIR = os.path.join(DATA_DIR, "entries")
+UI_FILE = os.path.join(DATA_DIR, "ui.json")
+MAX_SAVED_ENTRIES = 8
+CHIPS = {"wildcard": "Wildcard", "freehit": "Free Hit", "bboost": "Bench Boost",
+         "3xc": "Triple Captain", "manager": "Assistant Manager"}
+
+
+class EntryNotFound(Exception):
+    pass
+
+
+def entry_file(entry_id):
+    return os.path.join(ENTRIES_DIR, "%d.json" % int(entry_id))
+
+
+def fetch_entry_view(data, entry_id):
+    """Équipe publique d'un manager FPL : composition et points de la dernière
+    journée jouée, xPts de la prochaine et meilleur transfert conseillé."""
+    entry_id = int(entry_id)
+    try:
+        info = fetch("entry/%d/" % entry_id)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            raise EntryNotFound("Aucune équipe avec l'ID %d" % entry_id)
+        raise
+    gw = info.get("current_event") or data.current_gw
+    if not gw:
+        raise EntryNotFound("Cette équipe n'a encore joué aucune journée")
+    picks = fetch("entry/%d/event/%d/picks/" % (entry_id, gw))
+    ev = data.event.get(gw, {})
+    live = get_live(data.season, gw, cacheable=bool(ev.get("finished") and ev.get("data_checked")))
+
+    # Remplacements automatiques déjà appliqués par FPL
+    order = {p["element"]: p for p in picks["picks"]}
+    for sub in picks.get("automatic_subs", []):
+        a, b = order.get(sub["element_out"]), order.get(sub["element_in"])
+        if a and b:
+            a["position"], b["position"] = b["position"], a["position"]
+            b["multiplier"], a["multiplier"] = max(a["multiplier"], 1), 0
+
+    players = []
+    for pk in sorted(picks["picks"], key=lambda p: p["position"]):
+        pid = pk["element"]
+        if pid not in data.players:
+            continue
+        role = "C" if pk["is_captain"] else "V" if pk["is_vice_captain"] else ""
+        v = player_view(pid, data, role)
+        st = live.get(pid, {})
+        v.update({"slot": pk["position"], "multiplier": pk["multiplier"],
+                  "gw_points": st.get("total_points", 0) * max(pk["multiplier"], 1),
+                  "gw_minutes": st.get("minutes", 0)})
+        players.append(v)
+
+    squad = [p["id"] for p in players]
+    hist = picks["entry_history"]
+    out = {
+        "id": entry_id, "name": info.get("name"),
+        "manager": "%s %s" % (info.get("player_first_name", ""), info.get("player_last_name", "")),
+        "region": info.get("player_region_name"),
+        "overall_points": info.get("summary_overall_points"),
+        "overall_rank": info.get("summary_overall_rank"),
+        "gw": gw, "gw_points": hist.get("points"), "gw_rank": hist.get("rank"),
+        "gw_finished": bool(ev.get("finished")),
+        "transfers_cost": hist.get("event_transfers_cost", 0),
+        "bench_points": hist.get("points_on_bench", 0),
+        "chip": CHIPS.get(picks.get("active_chip"), picks.get("active_chip")),
+        "bank": hist.get("bank", 0) / 10, "value": hist.get("value", 0) / 10,
+        "xi": [p for p in players if p["slot"] <= 11],
+        "bench": [p for p in players if p["slot"] > 11],
+        "fetched": datetime.now(timezone.utc).isoformat(),
+    }
+
+    # Prochaine journée : meilleur onze, capitaine et transfert conseillé
+    if data.next_gw and len(squad) == 15:
+        xi, _bench = best_xi(squad, data, 0)
+        cap = max(xi, key=lambda i: data.xp[i][0])
+        out["next_gw"] = data.next_gw
+        out["next_xpts"] = round(sum(data.xp[i][0] for i in xi) + data.xp[cap][0], 1)
+        out["next_captain"] = data.players[cap]["web_name"]
+        # Prix d'achat inconnus (non publics) : revente estimée au prix actuel
+        t = best_transfer(squad, {}, hist.get("bank", 0), data)
+        if t:
+            t.update({"out_name": data.players[t["out"]]["web_name"],
+                      "in_name": data.players[t["in"]]["web_name"],
+                      "in_price": data.players[t["in"]]["now_cost"] / 10,
+                      "in_code": data.players[t["in"]]["code"],
+                      "out_code": data.players[t["out"]]["code"]})
+            ensure_photo(data.players[t["in"]]["code"])
+        out["suggestion"] = t
+    for p in players:
+        ensure_photo(p["code"])
+    return out
+
+
+def save_entry(view):
+    os.makedirs(ENTRIES_DIR, exist_ok=True)
+    path = entry_file(view["id"])
+    with open(path + ".tmp", "w") as f:
+        json.dump(view, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def load_entry(entry_id):
+    try:
+        with open(entry_file(entry_id)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def saved_entry_ids():
+    try:
+        with open(UI_FILE) as f:
+            return [int(m["id"]) for m in json.load(f).get("managers", [])][:MAX_SAVED_ENTRIES]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def refresh_saved_entries(data):
+    """Met à jour les équipes enregistrées dans l'onglet Managers."""
+    for entry_id in saved_entry_ids():
+        try:
+            save_entry(fetch_entry_view(data, entry_id))
+        except (EntryNotFound, requests.RequestException, KeyError, ValueError):
+            pass
+
+
 # ----------------------------------------------------------------------- état
 def load_state():
     try:
@@ -854,6 +982,7 @@ def update():
     state["updated"] = now.isoformat()
     state.pop("last_error", None)
     save_state(state)
+    refresh_saved_entries(data)
     return state
 
 

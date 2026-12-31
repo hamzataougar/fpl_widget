@@ -27,6 +27,10 @@ et propose **un seul transfert par journée**, en tenant compte des journées su
 - **Suivi** : points réellement marqués par l'équipe virtuelle à chaque journée
   (remplacements automatiques et capitaine compris), comparés aux xPts prévus et à la
   moyenne FPL.
+- **Managers** : l'équipe de n'importe quel manager à partir de son ID (ou du lien de
+  son équipe) : composition et points réels de la journée, rangs, chip joué, puis le
+  meilleur onze, le capitaine et le transfert que le modèle lui conseillerait. Jusqu'à
+  8 équipes mémorisées, mises à jour avec le reste.
 - **Notifications** : alerte avant la deadline avec le transfert conseillé et le
   capitaine, et alerte quand un joueur de l'équipe va probablement baisser de prix.
 - **Réglages** (⚙) : journées anticipées, seuil des différentiels, fréquence de mise à
@@ -111,6 +115,7 @@ propre équipe et ses propres alertes.
 | Réglages | Bouton ⚙ en haut à droite |
 | Nouvelle équipe | `python3 update.py --reset` |
 | Équipe dans le terminal | `python3 update.py` |
+| Équipe d'un autre manager | onglet MANAGERS, ou `python3 update.py --entry 1234567` |
 | Logs du timer | `journalctl --user -u fpl-widget-update` |
 
 ## Comment sont calculés les xPts

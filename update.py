@@ -25,7 +25,42 @@ def describe(exc):
     return "%s : %s" % (type(exc).__name__, exc)
 
 
+def load_entry(entry_id):
+    """update.py --entry ID : charge l'équipe d'un manager pour l'onglet Managers.
+    Écrit entries/ID.json (ou une erreur dans ce même fichier)."""
+    try:
+        fpl_core.apply_config(fpl_core.load_config())
+        view = fpl_core.fetch_entry_view(fpl_core.Data(), entry_id)
+    except fpl_core.EntryNotFound as exc:
+        fpl_core.save_entry({"id": entry_id, "error": str(exc)})
+        print(exc)
+        sys.exit(2)
+    except Exception as exc:  # noqa: BLE001 - l'erreur est affichée dans le widget
+        # Panne réseau : on garde la dernière équipe connue, avec l'erreur en plus
+        old = fpl_core.load_entry(entry_id) or {}
+        base = old if old.get("name") else {"id": entry_id}
+        fpl_core.save_entry(dict(base, error=describe(exc)))
+        traceback.print_exc()
+        sys.exit(1)
+    fpl_core.save_entry(view)
+    print("%s (%s) · GW%d : %s pts · total %s pts · rang %s" % (
+        view["name"], view["manager"], view["gw"], view["gw_points"],
+        view["overall_points"], view["overall_rank"]))
+    t = view.get("suggestion")
+    if t:
+        print("Transfert conseillé : %s -> %s (+%.2f)" % (t["out_name"], t["in_name"], t["gain"]))
+    print("xPts GW%s : %s · capitaine conseillé : %s" % (
+        view.get("next_gw"), view.get("next_xpts"), view.get("next_captain")))
+
+
 def main():
+    if "--entry" in sys.argv:
+        i = sys.argv.index("--entry")
+        if i + 1 >= len(sys.argv) or not sys.argv[i + 1].isdigit():
+            print("usage : update.py --entry ID")
+            sys.exit(64)
+        load_entry(int(sys.argv[i + 1]))
+        return
     if "--reset" in sys.argv and os.path.exists(fpl_core.STATE_FILE):
         os.remove(fpl_core.STATE_FILE)
     try:
