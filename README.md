@@ -118,6 +118,7 @@ propre équipe et ses propres alertes.
 | Nouvelle équipe | `python3 update.py --reset` |
 | Équipe dans le terminal | `python3 update.py` |
 | Équipe d'un autre manager | onglet MANAGERS, ou `python3 update.py --entry 1234567` |
+| Précision du modèle | `python3 update.py --calibration` |
 | Logs du timer | `journalctl --user -u fpl-widget-update` |
 
 ## Comment sont calculés les xPts
@@ -144,6 +145,21 @@ modèle et 20 % de forme récente, puis il est multiplié par la probabilité de
 
 Le taux de titularisation mélange la saison complète (40 %) et les 5 dernières journées
 (60 %), pour ne pas sous-estimer un joueur devenu titulaire récemment.
+
+### Précision du modèle
+
+L'API ne fournit que l'état actuel des joueurs (blessures, forme, prix d'aujourd'hui) :
+rejouer honnêtement les journées passées est impossible. À chaque mise à jour avant la
+deadline, les xPts de **tous** les joueurs sont donc enregistrés avec leur forme FPL
+(`~/.local/share/fpl-widget/predictions/`), puis comparés aux points réels une fois la
+journée terminée. L'onglet SUIVI affiche l'écart moyen par joueur du modèle et de la
+forme seule, et les points réels des 20 joueurs les mieux notés par chaque méthode.
+Le détail, avec le biais par poste et le meilleur mélange xPts/forme (utile pour
+régler les poids) :
+
+```bash
+python3 update.py --calibration
+```
 
 ## Réglages
 

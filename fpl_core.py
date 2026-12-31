@@ -779,6 +779,88 @@ CHIPS = {"wildcard": "Wildcard", "freehit": "Free Hit", "bboost": "Bench Boost",
          "3xc": "Triple Captain", "manager": "Assistant Manager"}
 
 
+# ------------------------------------------------------- précision du modèle
+# L'API ne donne que l'état actuel des joueurs : impossible de rejouer honnêtement
+# les journées passées. On enregistre donc, jusqu'à chaque deadline, les xPts de
+# TOUS les joueurs et leur forme FPL (référence naïve), puis on les compare aux
+# points réels une fois la journée terminée.
+PRED_DIR = os.path.join(DATA_DIR, "predictions")
+POS_NAME = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
+
+
+def record_predictions(data):
+    """Réécrit à chaque mise à jour, donc figé de fait à la deadline."""
+    if not data.next_gw:
+        return
+    preds = {str(pid): [round(data.xp[pid][0], 2), round(float(p["form"] or 0), 1),
+                        p["element_type"]]
+             for pid, p in data.players.items() if p["minutes"] > 0 or data.xp[pid][0] > 0}
+    d = os.path.join(PRED_DIR, data.season)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, "gw%d.json" % data.next_gw)
+    with open(path + ".tmp", "w") as f:
+        json.dump({"gw": data.next_gw, "recorded": datetime.now(timezone.utc).isoformat(),
+                   "players": preds}, f, separators=(",", ":"))
+    os.replace(path + ".tmp", path)
+
+
+def _mae(pairs):
+    return sum(abs(a - b) for a, b in pairs) / len(pairs) if pairs else None
+
+
+def calibration(data):
+    """Compare les prédictions enregistrées aux points réels des journées terminées.
+
+    Pour chaque joueur ayant joué : écart moyen (MAE) du modèle et de la forme seule,
+    biais par poste, points réels des 20 joueurs les mieux notés par chaque méthode,
+    et le mélange modèle/forme qui aurait le mieux prédit (pour régler les poids)."""
+    d = os.path.join(PRED_DIR, data.season)
+    rows, per_gw = [], []
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        try:
+            with open(os.path.join(d, name)) as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            continue
+        gw = rec["gw"]
+        ev = data.event.get(gw, {})
+        if not ev.get("finished"):
+            continue
+        live = get_live(data.season, gw, cacheable=bool(ev.get("data_checked")))
+        gw_rows = []
+        for pid, (xp, form, pos) in rec["players"].items():
+            st = live.get(int(pid))
+            if st and st.get("minutes", 0) > 0:
+                gw_rows.append((xp, form, st.get("total_points", 0), pos))
+        if not gw_rows:
+            continue
+        rows += gw_rows
+        top_m = sorted(gw_rows, key=lambda r: -r[0])[:20]
+        top_f = sorted(gw_rows, key=lambda r: -r[1])[:20]
+        per_gw.append({"gw": gw, "n": len(gw_rows),
+                       "mae_model": round(_mae([(r[0], r[2]) for r in gw_rows]), 2),
+                       "mae_form": round(_mae([(r[1], r[2]) for r in gw_rows]), 2),
+                       "top_model": round(sum(r[2] for r in top_m) / len(top_m), 2),
+                       "top_form": round(sum(r[2] for r in top_f) / len(top_f), 2)})
+    if not rows:
+        return None
+    mixes = {a / 10: _mae([(a / 10 * r[0] + (1 - a / 10) * r[1], r[2]) for r in rows])
+             for a in range(11)}
+    bias = {}
+    for pos in (1, 2, 3, 4):
+        sub = [r for r in rows if r[3] == pos]
+        if sub:
+            bias[POS_NAME[pos]] = round(sum(r[0] - r[2] for r in sub) / len(sub), 2)
+    return {
+        "gws": [g["gw"] for g in per_gw], "n": len(rows),
+        "mae_model": round(_mae([(r[0], r[2]) for r in rows]), 2),
+        "mae_form": round(_mae([(r[1], r[2]) for r in rows]), 2),
+        "bias": bias,
+        "best_mix": min(mixes, key=mixes.get),
+        "per_gw": per_gw,
+    }
+
+
 class EntryNotFound(Exception):
     pass
 
@@ -1054,6 +1136,8 @@ def update():
         "names": {str(i): data.players[i]["web_name"] for i in xi + bench},
     }
     update_performance(state, data)
+    record_predictions(data)
+    state["calibration"] = calibration(data)
 
     for pid in set(squad) | {e["in"] for e in plan if "in" in e}:
         ensure_photo(data.players[pid]["code"])

@@ -48,7 +48,7 @@ class OfflineAPI:
                 core, DATA_DIR=d, STATE_FILE=os.path.join(d, "state.json"),
                 NOTIFY_FILE=os.path.join(d, "notified.json"), CONFIG_DIR=d,
                 CONFIG_FILE=os.path.join(d, "config.json"), LIVE_DIR=os.path.join(d, "live"),
-                API_CACHE_DIR=os.path.join(d, "api"),
+                API_CACHE_DIR=os.path.join(d, "api"), PRED_DIR=os.path.join(d, "pred"),
                 ENTRIES_DIR=os.path.join(d, "entries"), UI_FILE=os.path.join(d, "ui.json"),
                 PHOTO_DIR=os.path.join(d, "photos"), BADGE_DIR=os.path.join(d, "badges")),
         ]

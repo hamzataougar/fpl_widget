@@ -58,4 +58,41 @@ class PerfView:
             g.attach(cap, 4, r, 1, 1)
             g.attach(lbl("" if p["final"] else "PROVISOIRE", "prov", xalign=1.0), 5, r, 1, 1)
         box.pack_start(g, False, False, 6)
+        box.pack_start(self.calibration_block(state), False, False, 4)
+        return box
+
+    def calibration_block(self, state):
+        """Précision du modèle sur tous les joueurs, comparée à la forme seule."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        cal = state.get("calibration")
+        if not cal:
+            box.pack_start(lbl("PRÉCISION DU MODÈLE", "section"), False, False, 0)
+            txt = lbl("Les xPts de tous les joueurs sont notés jusqu'à la deadline de la "
+                      "GW%d, puis comparés aux points réels et à la forme seule."
+                      % state["view"]["gw"], "legend")
+            txt.set_line_wrap(True)
+            txt.set_max_width_chars(60)
+            box.pack_start(txt, False, False, 0)
+            return box
+        box.pack_start(lbl("PRÉCISION DU MODÈLE · %d JOURNÉE%s · %d JOUEURS" % (
+            len(cal["gws"]), "S" if len(cal["gws"]) > 1 else "", cal["n"]), "section"),
+            False, False, 0)
+        better = cal["mae_model"] <= cal["mae_form"]
+        tiles = Gtk.Box(spacing=6, homogeneous=True)
+        tiles.pack_start(self.tile("%.2f" % cal["mae_model"], "ÉCART MODÈLE",
+                                   "xp-hi" if better else None), True, True, 0)
+        tiles.pack_start(self.tile("%.2f" % cal["mae_form"], "ÉCART FORME"), True, True, 0)
+        top_m = sum(g["top_model"] for g in cal["per_gw"]) / len(cal["per_gw"])
+        top_f = sum(g["top_form"] for g in cal["per_gw"]) / len(cal["per_gw"])
+        tiles.pack_start(self.tile("%.1f" % top_m, "TOP 20 MODÈLE",
+                                   "xp-hi" if top_m >= top_f else None), True, True, 0)
+        tiles.pack_start(self.tile("%.1f" % top_f, "TOP 20 FORME"), True, True, 0)
+        box.pack_start(tiles, False, False, 0)
+        txt = lbl("Écart : erreur moyenne par joueur, en points (plus bas = mieux). Top 20 : "
+                  "points réels moyens des 20 joueurs les mieux notés (plus haut = mieux). "
+                  "Biais : " + " · ".join("%s %+.1f" % kv for kv in cal["bias"].items()),
+                  "legend")
+        txt.set_line_wrap(True)
+        txt.set_max_width_chars(60)
+        box.pack_start(txt, False, False, 0)
         return box

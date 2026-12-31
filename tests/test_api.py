@@ -5,6 +5,7 @@ python3 tests/make_fixtures.py
 """
 import json
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -203,6 +204,34 @@ class TestApiCache(unittest.TestCase):
             self.assertEqual(core.fetch.call_count, 2)
 
 
+class TestCalibration(ApiTestCase):
+    def setUp(self):
+        shutil.rmtree(core.PRED_DIR, ignore_errors=True)
+
+    def test_no_finished_prediction_yet(self):
+        core.record_predictions(self.data)          # journée à venir : pas encore jouée
+        self.assertIsNone(core.calibration(self.data))
+
+    def test_compares_predictions_with_real_points(self):
+        core.record_predictions(self.data)
+        d = os.path.join(core.PRED_DIR, self.data.season)
+        src = os.path.join(d, "gw%d.json" % self.data.next_gw)
+        with open(src) as f:
+            rec = json.load(f)
+        # on fait comme si ces prédictions dataient d'une journée terminée enregistrée
+        gw = max(g for g in self.data.recent_gws)
+        rec["gw"] = gw
+        with open(os.path.join(d, "gw%d.json" % gw), "w") as f:
+            json.dump(rec, f)
+        cal = core.calibration(self.data)
+        self.assertEqual(cal["gws"], [gw])
+        self.assertGreater(cal["n"], 50)
+        self.assertGreater(cal["mae_model"], 0)
+        self.assertGreater(cal["mae_form"], 0)
+        self.assertEqual(set(cal["bias"]), {"GK", "DEF", "MID", "FWD"})
+        self.assertTrue(0 <= cal["best_mix"] <= 1)
+
+
 class TestUpdate(unittest.TestCase):
     def test_full_update_offline(self):
         with OfflineAPI():
@@ -213,6 +242,8 @@ class TestUpdate(unittest.TestCase):
             self.assertTrue(state["matches"])
             self.assertEqual(len(state["table"]), 20)
             self.assertNotIn("last_error", state)
+            self.assertIn("calibration", state)
+            self.assertTrue(os.listdir(os.path.join(core.PRED_DIR, state["season"])))
             # une deuxième mise à jour garde la même équipe (pas de reconstruction)
             again = core.update()
             self.assertEqual(sorted(again["squad"]), sorted(state["squad"]))

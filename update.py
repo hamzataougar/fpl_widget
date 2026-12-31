@@ -56,7 +56,34 @@ def load_entry(entry_id):
         view.get("next_gw"), view.get("next_xpts"), view.get("next_captain")))
 
 
+def show_calibration():
+    """update.py --calibration : précision du modèle sur les journées terminées."""
+    fpl_core.apply_config(fpl_core.load_config())
+    cal = fpl_core.calibration(fpl_core.Data(max_age=2 * 3600))
+    if not cal:
+        print("Pas encore de journée terminée avec des prédictions enregistrées.\n"
+              "Les xPts de tous les joueurs sont notés à chaque mise à jour avant la\n"
+              "deadline ; la mesure sera disponible après la prochaine journée.")
+        return
+    print("Précision sur %d journée(s) (%s), %d performances de joueurs :" % (
+        len(cal["gws"]), ", ".join("GW%d" % g for g in cal["gws"]), cal["n"]))
+    print("  écart moyen par joueur : modèle %.2f pts · forme seule %.2f pts" % (
+        cal["mae_model"], cal["mae_form"]))
+    print("  biais (prévu − réel)   : " + " · ".join(
+        "%s %+.2f" % kv for kv in cal["bias"].items()))
+    mix = round(cal["best_mix"] * 100)
+    print("  meilleur mélange       : %d %% xPts + %d %% forme (100 %% = modèle actuel "
+          "déjà optimal)" % (mix, 100 - mix))
+    print("\n  GW   joueurs  écart modèle  écart forme  top 20 modèle  top 20 forme")
+    for g in cal["per_gw"]:
+        print("  %-4d %7d  %12.2f  %11.2f  %13.2f  %12.2f" % (
+            g["gw"], g["n"], g["mae_model"], g["mae_form"], g["top_model"], g["top_form"]))
+
+
 def main():
+    if "--calibration" in sys.argv:
+        show_calibration()
+        return
     if "--entry" in sys.argv:
         i = sys.argv.index("--entry")
         if i + 1 >= len(sys.argv) or not sys.argv[i + 1].isdigit():
