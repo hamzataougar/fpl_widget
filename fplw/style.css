@@ -1,0 +1,221 @@
+window { background: transparent; }
+* { font-family: "Barlow", sans-serif; }
+label { color: #E8EAF6; font-size: 11px; }
+.card {
+  background-image: linear-gradient(170deg, rgb(27, 31, 68), rgb(10, 12, 28));
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 16px 16px 12px 16px;
+}
+.cond { font-family: "Barlow Condensed", sans-serif; }
+.brand { color: #00E5A0; font-size: 10px; font-weight: 800; letter-spacing: 3px; }
+.title { font-family: "Barlow Condensed"; font-size: 26px; font-weight: 800; }
+.sub { color: #8186B3; font-size: 10px; font-weight: 600; letter-spacing: 1px; }
+.urgent { color: #FFB547; }
+.big-xp { font-family: "Barlow Condensed"; font-size: 30px; font-weight: 800; color: #00E5A0; }
+.big-xp-unit { color: #00E5A0; font-size: 9px; font-weight: 700; letter-spacing: 2px; }
+.section { color: #5F6491; font-size: 9px; font-weight: 700; letter-spacing: 2.5px; }
+
+/* segmented control */
+.seg { background: rgba(255, 255, 255, 0.05); border-radius: 9px; padding: 2px; }
+.seg button {
+  background: none; border: none; box-shadow: none; min-height: 0;
+  padding: 2px 10px; border-radius: 7px;
+}
+.seg button label { font-family: "Barlow Condensed"; font-size: 11px; font-weight: 700;
+  letter-spacing: 1px; color: #6B7099; }
+.seg button.active { background: rgba(0, 229, 160, 0.16); }
+.seg button.active label { color: #00E5A0; }
+.refresh { background: none; border: none; box-shadow: none; padding: 0 4px; min-height: 0; }
+.refresh label { color: #5F6491; font-size: 15px; }
+.refresh:hover label { color: #00E5A0; }
+
+/* terrain */
+.tok-name {
+  font-family: "Barlow Condensed"; font-size: 12px; font-weight: 700;
+  background: rgba(8, 10, 24, 0.82); border-radius: 5px; padding: 0 5px; letter-spacing: 0.5px;
+}
+.tok-xp {
+  font-family: "Barlow Condensed"; font-size: 11px; font-weight: 800;
+  background: #0B0D1E; color: #00E5A0; border: 1px solid rgba(0, 229, 160, 0.5);
+  border-radius: 7px; padding: 0 4px;
+}
+.tok-xp.low { color: #B4B9DE; border-color: rgba(180, 185, 222, 0.35); }
+.badge {
+  font-family: "Barlow Condensed"; background: #00E5A0; color: #0B0D1E;
+  border-radius: 8px; font-size: 10px; font-weight: 800; padding: 0 5px;
+}
+.badge-v { background: #0B0D1E; color: #00E5A0; border: 1px solid #00E5A0; }
+
+/* pastilles adversaires : plein = domicile, contour = extérieur */
+.fx { font-family: "Barlow Condensed"; border-radius: 5px; font-size: 10px; font-weight: 700;
+  padding: 0 4px; min-width: 26px; border: 1px solid transparent; }
+.fdr1, .fdr2 { background: rgba(0, 229, 160, 0.22); color: #4DF5C0; }
+.fdr3 { background: rgba(255, 255, 255, 0.10); color: #D5D8F0; }
+.fdr4 { background: rgba(255, 181, 71, 0.22); color: #FFC56B; }
+.fdr5 { background: rgba(255, 92, 122, 0.24); color: #FF8BA0; }
+.fdr0 { background: rgba(255, 255, 255, 0.04); color: #5F6491; }
+.away { background: transparent; }
+.away.fdr1, .away.fdr2 { border-color: rgba(0, 229, 160, 0.55); }
+.away.fdr3 { border-color: rgba(255, 255, 255, 0.25); }
+.away.fdr4 { border-color: rgba(255, 181, 71, 0.6); }
+.away.fdr5 { border-color: rgba(255, 92, 122, 0.6); }
+
+/* liste */
+.name { font-family: "Barlow Condensed"; font-weight: 700; font-size: 14px; letter-spacing: 0.3px; }
+.meta { color: #8186B3; font-size: 10px; font-weight: 500; }
+.xp { font-family: "Barlow Condensed"; font-size: 18px; font-weight: 800; min-width: 34px; }
+.xp-hi { color: #00E5A0; }
+.xp-mid { color: #E8EAF6; }
+.xp-lo { color: #8186B3; }
+.xp-unit { color: #5F6491; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+
+/* banc */
+.bench-strip { background: rgba(255, 255, 255, 0.035); border-radius: 14px; padding: 8px 6px; }
+.bench-name { font-family: "Barlow Condensed"; font-size: 11px; font-weight: 600; color: #9DA2CC; }
+.bench-xp { font-family: "Barlow Condensed"; font-size: 10px; font-weight: 700; color: #6B7099; }
+
+/* plan */
+.plan-gw { font-family: "Barlow Condensed"; font-size: 12px; font-weight: 800; color: #6B7099;
+  min-width: 40px; }
+.plan-gw.now { color: #00E5A0; }
+.plan-none { color: #5F6491; font-size: 11px; }
+.plan-out { font-family: "Barlow Condensed"; color: #FF8BA0; font-size: 13px; font-weight: 600; }
+.plan-in { font-family: "Barlow Condensed"; color: #4DF5C0; font-size: 13px; font-weight: 700; }
+.plan-arrow { color: #5F6491; }
+.gain { font-family: "Barlow Condensed"; color: #00E5A0; font-size: 12px; font-weight: 800; }
+.footer { color: #4F5480; font-size: 9px; font-weight: 500; }
+separator { background: rgba(255, 255, 255, 0.06); min-height: 1px; margin: 10px 0; }
+tooltip { background: #0B0D1E; border-radius: 8px; }
+tooltip label { font-size: 11px; }
+
+/* onglets */
+.tabs { background: rgba(255, 255, 255, 0.045); border-radius: 12px; padding: 3px; }
+.tabs button {
+  background: none; border: none; box-shadow: none; min-height: 0;
+  padding: 5px 0; border-radius: 9px;
+}
+.tabs button label { font-family: "Barlow Condensed"; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.6px; color: #6B7099; }
+.tabs button:hover label { color: #B4B9DE; }
+.tabs button.active { background-image: linear-gradient(135deg, rgba(0, 229, 160, 0.24), rgba(0, 229, 160, 0.10)); }
+.tabs button.active label { color: #00E5A0; }
+
+/* matchs */
+.day { font-family: "Barlow Condensed"; color: #8186B3; font-size: 11px; font-weight: 700;
+  letter-spacing: 1.5px; }
+.m-team { font-family: "Barlow Condensed"; font-size: 14px; font-weight: 600; color: #B4B9DE; }
+.m-win { color: #FFFFFF; font-weight: 800; }
+.m-lose { color: #6B7099; }
+.score { font-family: "Barlow Condensed"; font-size: 15px; font-weight: 800; color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.08); border-radius: 7px; padding: 1px 0; min-width: 54px; }
+.score.live { background: rgba(255, 92, 122, 0.22); color: #FF8BA0; }
+.kick { font-family: "Barlow Condensed"; font-size: 14px; font-weight: 700; color: #00E5A0;
+  border: 1px solid rgba(0, 229, 160, 0.35); border-radius: 7px; padding: 0 0; min-width: 54px; }
+.m-status { font-family: "Barlow Condensed"; font-size: 10px; font-weight: 700; color: #5F6491;
+  min-width: 26px; }
+.m-row { padding: 3px 4px; border-radius: 8px; }
+.m-row:hover { background: rgba(255, 255, 255, 0.04); }
+
+/* classement */
+.th { font-family: "Barlow Condensed"; color: #5F6491; font-size: 10px; font-weight: 700;
+  letter-spacing: 1px; }
+.td { font-family: "Barlow Condensed"; color: #B4B9DE; font-size: 13px; font-weight: 500; }
+.td-team { font-family: "Barlow Condensed"; color: #E8EAF6; font-size: 13px; font-weight: 700;
+  letter-spacing: 0.5px; }
+.td-pts { font-family: "Barlow Condensed"; color: #FFFFFF; font-size: 14px; font-weight: 800; }
+.td-rank { font-family: "Barlow Condensed"; color: #6B7099; font-size: 12px; font-weight: 700; }
+.zone-ucl { color: #00E5A0; }
+.zone-rel { color: #FF8BA0; }
+.legend { color: #5F6491; font-size: 9px; font-weight: 500; }
+.own { font-family: "Barlow Condensed"; font-size: 11px; font-weight: 800; color: #C9A7FF;
+  background: rgba(170, 120, 255, 0.16); border-radius: 6px; padding: 0 5px; min-width: 38px; }
+.in-squad { font-family: "Barlow Condensed"; font-size: 9px; font-weight: 800; color: #0B0D1E;
+  background: #C9A7FF; border-radius: 5px; padding: 0 4px; }
+.intro { color: #8186B3; font-size: 10px; }
+.legend.zone-ucl { color: #00E5A0; }
+.legend.zone-rel { color: #FF8BA0; }
+
+/* défilement */
+scrollbar { background: transparent; border: none; }
+scrollbar trough { background: transparent; }
+scrollbar slider { background: rgba(255, 255, 255, 0.16); border-radius: 4px; border: none;
+  min-width: 4px; min-height: 30px; }
+
+/* bannière d'erreur */
+.banner { background: rgba(255, 92, 122, 0.14); border: 1px solid rgba(255, 92, 122, 0.35);
+  border-radius: 10px; padding: 5px 8px; }
+.banner label { color: #FF8BA0; font-size: 10px; font-weight: 600; }
+.banner.warn { background: rgba(255, 181, 71, 0.12); border-color: rgba(255, 181, 71, 0.35); }
+.banner.warn label { color: #FFC56B; }
+.banner button { background: none; border: none; box-shadow: none; min-height: 0; padding: 0 4px; }
+.banner button label { font-family: "Barlow Condensed"; font-weight: 800; letter-spacing: 1px; }
+
+/* prix */
+.tok-alert { font-family: "Barlow Condensed"; font-size: 10px; font-weight: 800;
+  background: #0B0D1E; border-radius: 6px; padding: 0 3px; }
+.price-down { color: #FF5C7A; }
+.price-up { color: #00E5A0; }
+
+/* fiche joueur */
+.btn-ghost { background: rgba(255, 255, 255, 0.06); border: none; border-radius: 9px;
+  box-shadow: none; padding: 3px 12px; min-height: 0; }
+.btn-ghost label { color: #B4B9DE; font-family: "Barlow Condensed"; font-size: 12px;
+  font-weight: 700; letter-spacing: 1px; }
+.btn-ghost:hover label { color: #FFFFFF; }
+.btn-primary { background: #00E5A0; border: none; border-radius: 9px; box-shadow: none;
+  padding: 3px 14px; min-height: 0; }
+.btn-primary label { color: #0B0D1E; font-family: "Barlow Condensed"; font-size: 12px;
+  font-weight: 800; letter-spacing: 1px; }
+.p-name { font-family: "Barlow Condensed"; font-size: 24px; font-weight: 800; }
+.p-sub { color: #8186B3; font-size: 11px; font-weight: 500; }
+.tile { background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 6px 2px; }
+.tile-v { font-family: "Barlow Condensed"; font-size: 19px; font-weight: 800; }
+.tile-l { color: #5F6491; font-size: 8px; font-weight: 700; letter-spacing: 1.5px; }
+.note { background: rgba(255, 181, 71, 0.12); border-radius: 8px; padding: 6px 8px; }
+.note label { color: #FFC56B; font-size: 10px; font-weight: 500; }
+.note.bad { background: rgba(255, 92, 122, 0.12); }
+.note.bad label { color: #FF8BA0; }
+.note.good { background: rgba(0, 229, 160, 0.10); }
+.note.good label { color: #4DF5C0; }
+.bar-k { color: #B4B9DE; font-size: 10px; font-weight: 500; min-width: 78px; }
+.bar-v { font-family: "Barlow Condensed"; font-size: 12px; font-weight: 700; min-width: 32px; }
+
+/* suivi */
+.delta-pos { color: #00E5A0; }
+.delta-neg { color: #FF8BA0; }
+.prov { font-family: "Barlow Condensed"; color: #FFC56B; font-size: 9px; font-weight: 700; }
+
+/* réglages */
+.set-k { font-size: 11px; color: #E8EAF6; font-weight: 600; }
+.set-h { font-size: 9px; color: #6B7099; }
+.settings spinbutton, .settings combobox button {
+  background: rgba(255, 255, 255, 0.06); color: #E8EAF6; border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px; box-shadow: none; min-height: 0; }
+.settings spinbutton entry { color: #E8EAF6; background: transparent; border: none; min-height: 0; }
+.settings spinbutton button { background: none; border: none; color: #B4B9DE; box-shadow: none; }
+.settings combobox button label { color: #E8EAF6; }
+.settings switch { background: rgba(255, 255, 255, 0.14); border: none; border-radius: 12px; }
+.settings switch:checked { background: #00E5A0; }
+.settings switch slider { background: #E8EAF6; border: none; border-radius: 12px;
+  min-width: 18px; min-height: 18px; box-shadow: none; }
+menu, .menu { background: #141833; color: #E8EAF6; }
+menuitem:hover { background: rgba(0, 229, 160, 0.18); }
+
+/* managers */
+.id-entry { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px; color: #E8EAF6; caret-color: #00E5A0; padding: 4px 10px; min-height: 0;
+  font-family: "Barlow Condensed"; font-size: 14px; font-weight: 600; box-shadow: none; }
+.id-entry:focus { border-color: rgba(0, 229, 160, 0.6); }
+.mgr-chip { background: rgba(255, 255, 255, 0.05); border-radius: 9px; }
+.mgr-chip.active { background: rgba(0, 229, 160, 0.16); }
+.mgr-chip button { background: none; border: none; box-shadow: none; min-height: 0; padding: 3px 6px; }
+.mgr-chip button label { font-family: "Barlow Condensed"; font-size: 12px; font-weight: 700;
+  color: #B4B9DE; }
+.mgr-chip.active button label { color: #00E5A0; }
+.mgr-chip button.x label { color: #5F6491; font-size: 11px; }
+.mgr-chip button.x:hover label { color: #FF8BA0; }
+.mgr-name { font-family: "Barlow Condensed"; font-size: 22px; font-weight: 800; }
+.tok-xp.pts { color: #0B0D1E; background: #00E5A0; border-color: #00E5A0; }
+.tok-xp.pts.low { color: #E8EAF6; background: rgba(11, 13, 30, 0.85);
+  border-color: rgba(180, 185, 222, 0.35); }

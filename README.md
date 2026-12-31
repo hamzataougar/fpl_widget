@@ -173,7 +173,9 @@ Bouton ⚙ ou fichier `~/.config/fpl-widget/config.json` :
 ```
 fpl_core.py     moteur : données FPL, xPts, optimisation, transferts, matchs, classement
 update.py       mise à jour (lancée par le timer ou le bouton ⟳)
-widget.py       interface GTK3
+widget.py       point d'entrée de l'interface GTK3
+fplw/           interface : window.py (fenêtre), drawing.py (avatars, graphiques,
+                terrain), common.py, theme.py + style.css, views/ (un module par onglet)
 install.sh      installation pour l'utilisateur courant
 Dockerfile      image Docker (multi-étapes, utilisateur non root)
 docker-compose.yml       services updater + widget, volumes nommés

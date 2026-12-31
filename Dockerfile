@@ -46,6 +46,7 @@ RUN groupadd -g "${GID}" fpl \
 
 WORKDIR /app
 COPY fpl_core.py update.py widget.py icon.svg ./
+COPY fplw/ ./fplw/
 COPY docker/updater.py ./docker/updater.py
 
 USER fpl
