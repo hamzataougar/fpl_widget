@@ -1,6 +1,9 @@
 # FPL Widget
 
 [![CI](https://github.com/hamzataougar/fpl_widget/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzataougar/fpl_widget/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hamzataougar/fpl_widget)](https://github.com/hamzataougar/fpl_widget/releases/latest)
+
+🇬🇧 [English version](README.en.md)
 
 Un widget de bureau Linux pour **Fantasy Premier League**. Il construit une équipe
 d'inspiration, calcule les points attendus de chaque joueur avec le barème officiel FPL
