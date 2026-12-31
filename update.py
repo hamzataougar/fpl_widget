@@ -4,6 +4,7 @@ En cas d'échec, les dernières données restent affichées et l'erreur est not�
 pour que le widget la signale."""
 import os
 import sys
+import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,11 +31,13 @@ def describe(exc):
 def load_entry(entry_id):
     """update.py --entry ID : charge l'équipe d'un manager pour l'onglet Managers.
     Écrit entries/ID.json (ou une erreur dans ce même fichier)."""
+    log = fpl_core.log
     try:
         fpl_core.apply_config(fpl_core.load_config())
         # données de la dernière mise à jour si elles ont moins de 2 h
         view = fpl_core.fetch_entry_view(fpl_core.Data(max_age=2 * 3600), entry_id)
     except fpl_core.EntryNotFound as exc:
+        log.info("équipe %d : %s", entry_id, exc)
         fpl_core.save_entry({"id": entry_id, "error": str(exc)})
         print(exc)
         sys.exit(2)
@@ -43,9 +46,12 @@ def load_entry(entry_id):
         old = fpl_core.load_entry(entry_id) or {}
         base = old if old.get("name") else {"id": entry_id}
         fpl_core.save_entry(dict(base, error=describe(exc)))
+        log.exception("équipe %d : %s", entry_id, describe(exc))
         traceback.print_exc()
         sys.exit(1)
     fpl_core.save_entry(view)
+    log.info("équipe %d chargée : %s, GW%d %s pts", entry_id, view["name"], view["gw"],
+             view["gw_points"])
     print("%s (%s) · GW%d : %s pts · total %s pts · rang %s" % (
         view["name"], view["manager"], view["gw"], view["gw_points"],
         view["overall_points"], view["overall_rank"]))
@@ -54,6 +60,17 @@ def load_entry(entry_id):
         print("Transfert conseillé : %s -> %s (+%.2f)" % (t["out_name"], t["in_name"], t["gain"]))
     print("xPts GW%s : %s · capitaine conseillé : %s" % (
         view.get("next_gw"), view.get("next_xpts"), view.get("next_captain")))
+
+
+def summary(state, seconds):
+    v = state.get("view")
+    if not v or state.get("season_over"):
+        fpl_core.log.info("mise à jour OK (saison terminée) en %.1f s", seconds)
+        return
+    nxt = (state.get("plan") or [{}])[0]
+    move = ("%s -> %s" % (nxt["out_name"], nxt["in_name"])) if "out" in nxt else "aucun"
+    fpl_core.log.info("mise à jour OK en %.1f s · GW%d · %.1f xPts · transfert : %s",
+                      seconds, v["gw"], v["xpts"], move)
 
 
 def show_calibration():
@@ -81,6 +98,7 @@ def show_calibration():
 
 
 def main():
+    log = fpl_core.setup_logging("update")
     if "--calibration" in sys.argv:
         show_calibration()
         return
@@ -93,16 +111,20 @@ def main():
         return
     if "--reset" in sys.argv and os.path.exists(fpl_core.STATE_FILE):
         os.remove(fpl_core.STATE_FILE)
+    start = time.time()
     try:
         state = fpl_core.update()
     except Exception as exc:  # noqa: BLE001 - toute erreur doit être signalée au widget
         fpl_core.record_error(describe(exc))
+        log.exception("trace de l'erreur")
         traceback.print_exc()
         sys.exit(1)
+    summary(state, time.time() - start)
 
     try:
         fpl_core.notify_due(state)
     except Exception:  # noqa: BLE001 - une notification ratée ne doit pas faire échouer
+        log.exception("notifications")
         traceback.print_exc()
 
     v = state.get("view")

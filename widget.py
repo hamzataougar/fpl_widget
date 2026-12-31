@@ -17,6 +17,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fpl_core  # noqa: E402
 from fplw.window import FplWidget  # noqa: E402
 
 
@@ -47,7 +48,16 @@ class FplApp(Gtk.Application):
         self.win.bring_to_front()
 
 
+def log_uncaught(kind, value, tb):
+    """Les exceptions des rappels GTK n'arrêtent pas le widget : on les journalise."""
+    fpl_core.log.error("exception non gérée", exc_info=(kind, value, tb))
+    sys.__excepthook__(kind, value, tb)
+
+
 def main():
+    fpl_core.setup_logging("widget")
+    sys.excepthook = log_uncaught
+    fpl_core.log.info("démarrage du widget")
     # Nom de classe de la fenêtre = StartupWMClass du raccourci : GNOME relie
     # ainsi la fenêtre à l'icône du dock (comme pour le Terminal)
     GLib.set_prgname("fpl-widget")

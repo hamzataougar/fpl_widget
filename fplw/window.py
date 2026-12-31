@@ -276,6 +276,9 @@ class FplWidget(TeamView, MatchesView, DiffsView, TableView, PlayerView, PerfVie
         self.render()
 
     def _update_done(self, pid, status):
+        code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1
+        if code:
+            fpl_core.log.warning("mise à jour lancée depuis le widget : code de sortie %d", code)
         self.updating = False
         _PIX_CACHE.clear()
         self.render()

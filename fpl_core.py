@@ -2,6 +2,8 @@
 équipe virtuelle optimisée sur plusieurs journées, un transfert par journée,
 suivi des performances, alertes (deadline, prix) et réglages."""
 import json
+import logging
+import logging.handlers
 import math
 import os
 import shutil
@@ -25,6 +27,8 @@ PHOTO_DIR = os.path.join(CACHE_DIR, "photos")
 BADGE_DIR = os.path.join(CACHE_DIR, "badges")
 LIVE_DIR = os.path.join(CACHE_DIR, "live")
 API_CACHE_DIR = os.path.join(CACHE_DIR, "api")
+LOG_DIR = os.path.join(DATA_DIR, "logs")
+log = logging.getLogger("fpl")
 BADGE_URL = "https://resources.premierleague.com/premierleague/badges/100/t{code}.png"
 PHOTO_URLS = [
     "https://resources.premierleague.com/premierleague25/photos/players/110x140/{code}.png",
@@ -107,6 +111,26 @@ def write_timer(hours):
     return True
 
 
+# --------------------------------------------------------------------- journal
+def setup_logging(source):
+    """Journal tournant par programme (logs/update.log, logs/widget.log : 3 × 512 Ko).
+    Sans dossier accessible en écriture, les messages vont sur la sortie d'erreur."""
+    if log.handlers:
+        return log
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(
+            os.path.join(LOG_DIR, "%s.log" % source), maxBytes=512 * 1024, backupCount=2,
+            encoding="utf-8")
+    except OSError:
+        handler = logging.StreamHandler()
+    handler.setFormatter(fmt)
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    return log
+
+
 # --------------------------------------------------------------------- outils
 def fetch(path):
     for attempt in range(3):
@@ -114,9 +138,11 @@ def fetch(path):
             r = requests.get(API + path, headers=HEADERS, timeout=20)
             r.raise_for_status()
             return r.json()
-        except requests.RequestException:
+        except requests.RequestException as exc:
             if attempt == 2:
+                log.error("API %s : échec définitif (%s)", path, exc)
                 raise
+            log.warning("API %s : %s, nouvel essai dans 3 s", path, exc)
             time.sleep(3)
 
 
@@ -217,6 +243,7 @@ def check_schema(name, payload):
         missing += ["%s.%s" % (where, k) if where not in ("", "[]") else k
                     for k in keys if k not in obj]
     if missing:
+        log.error("format inattendu pour %s, champs absents : %s", name, ", ".join(missing))
         raise ApiChanged("L'API FPL a changé de format (%s : %s manquant%s)" % (
             name.strip("/"), ", ".join(missing[:5]) + ("…" if len(missing) > 5 else ""),
             "s" if len(missing) > 1 else ""))
@@ -977,8 +1004,8 @@ def refresh_saved_entries(data):
     for entry_id in saved_entry_ids():
         try:
             save_entry(fetch_entry_view(data, entry_id))
-        except (EntryNotFound, requests.RequestException, KeyError, ValueError):
-            pass
+        except (EntryNotFound, requests.RequestException, KeyError, ValueError) as exc:
+            log.warning("équipe %s non rafraîchie : %s", entry_id, exc)
 
 
 # ----------------------------------------------------------------------- état
@@ -1000,6 +1027,7 @@ def save_state(state):
 
 def record_error(message):
     """Garde les dernières données affichables et note l'échec pour le widget."""
+    log.error("mise à jour en échec : %s", message)
     state = load_state() or {}
     state["last_error"] = {"time": datetime.now(timezone.utc).isoformat(),
                            "message": message[:300]}
@@ -1176,9 +1204,15 @@ def send_notification(title, body):
     try:
         r = subprocess.run(["notify-send", "-a", "FPL Widget", "-i", icon, title, body],
                            check=False, timeout=10, capture_output=True)
-        return r.returncode == 0          # échec (pas de bus D-Bus…) : on réessaiera
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("notification « %s » impossible : %s", title, exc)
         return False
+    if r.returncode != 0:                 # échec (pas de bus D-Bus…) : on réessaiera
+        log.warning("notification « %s » refusée : %s", title,
+                    r.stderr.decode(errors="replace").strip() or r.returncode)
+        return False
+    log.info("notification envoyée : %s", title)
+    return True
 
 
 def notify_due(state=None, cfg=None):

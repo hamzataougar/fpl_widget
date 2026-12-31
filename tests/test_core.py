@@ -193,3 +193,47 @@ class TestForcedTransfer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLogging(TempDirs):
+    def setUp(self):
+        super().setUp()
+        self.log_patch = mock.patch.object(core, "LOG_DIR", os.path.join(self.tmp.name, "logs"))
+        self.log_patch.start()
+        self.saved = core.log.handlers[:]
+        core.log.handlers.clear()
+
+    def tearDown(self):
+        for h in core.log.handlers:
+            h.close()
+        core.log.handlers[:] = self.saved
+        self.log_patch.stop()
+        super().tearDown()
+
+    def read(self):
+        for h in core.log.handlers:
+            h.flush()
+        with open(os.path.join(core.LOG_DIR, "update.log"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_errors_go_to_the_log_file(self):
+        core.setup_logging("update")
+        core.record_error("API FPL injoignable")
+        self.assertIn("mise à jour en échec : API FPL injoignable", self.read())
+
+    def test_setup_is_idempotent(self):
+        core.setup_logging("update")
+        core.setup_logging("update")
+        self.assertEqual(len(core.log.handlers), 1)
+
+    def test_api_retries_are_logged(self):
+        import requests
+        core.setup_logging("update")
+        down = requests.ConnectionError("down")
+        with mock.patch.object(core.requests, "get", side_effect=down), \
+                mock.patch.object(core.time, "sleep"):
+            with self.assertRaises(requests.ConnectionError):
+                core.fetch("bootstrap-static/")
+        text = self.read()
+        self.assertEqual(text.count("nouvel essai"), 2)
+        self.assertIn("échec définitif", text)

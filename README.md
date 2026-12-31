@@ -119,7 +119,7 @@ propre équipe et ses propres alertes.
 | Équipe dans le terminal | `python3 update.py` |
 | Équipe d'un autre manager | onglet MANAGERS, ou `python3 update.py --entry 1234567` |
 | Précision du modèle | `python3 update.py --calibration` |
-| Logs du timer | `journalctl --user -u fpl-widget-update` |
+| Journal | `~/.local/share/fpl-widget/logs/update.log` et `widget.log` (ou `journalctl --user -u fpl-widget-update`) |
 
 ## Comment sont calculés les xPts
 
