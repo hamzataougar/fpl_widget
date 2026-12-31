@@ -1,5 +1,7 @@
 # FPL Widget
 
+[![CI](https://github.com/hamzataougar/fpl_widget/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzataougar/fpl_widget/actions/workflows/ci.yml)
+
 Un widget de bureau Linux pour **Fantasy Premier League**. Il construit une équipe
 d'inspiration, calcule les points attendus de chaque joueur avec le barème officiel FPL
 et propose **un seul transfert par journée**, en tenant compte des journées suivantes.
@@ -209,6 +211,11 @@ anonymisée).
   Managers (les points recalculés doivent égaler le total officiel), mise à jour complète ;
 - `test_widget.py` : chaque onglet de l'interface se construit sans erreur (ignoré sans
   affichage ; `xvfb-run` le permet sur un serveur).
+
+Chaque push sur `main` et chaque pull request passent par GitHub Actions
+(`.github/workflows/ci.yml`) : flake8, les tests sous Ubuntu avec un affichage virtuel
+(Xvfb) et la construction de l'image Docker. En local : `flake8` puis la commande
+ci-dessus.
 
 Pour renouveler les réponses enregistrées (nouvelle saison, API modifiée) :
 `python3 tests/make_fixtures.py`.
